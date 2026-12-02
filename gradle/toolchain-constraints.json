@@ -70,6 +70,8 @@
         ":app|libreReleaseCompileClasspath|false"
       ],
       "versions": {
+        "androidx.compose.runtime:runtime-annotation": "1.13.1",
+        "androidx.compose.runtime:runtime-annotation-android": "1.13.1",
         "com.google.guava:guava": "33.8.0-android"
       }
     },
@@ -86,8 +88,8 @@
         "androidx.annotation:annotation": "1.11.0",
         "androidx.annotation:annotation-experimental": "1.6.0",
         "androidx.annotation:annotation-jvm": "1.11.0",
-        "androidx.compose.runtime:runtime-annotation": "1.13.0",
-        "androidx.compose.runtime:runtime-annotation-android": "1.13.0",
+        "androidx.compose.runtime:runtime-annotation": "1.13.1",
+        "androidx.compose.runtime:runtime-annotation-android": "1.13.1",
         "androidx.concurrent:concurrent-futures": "1.3.0",
         "androidx.customview:customview": "1.2.0",
         "androidx.customview:customview-poolingcontainer": "1.1.0",
@@ -132,6 +134,8 @@
         ":app|libreReleaseRuntimeClasspath|false"
       ],
       "versions": {
+        "androidx.compose.runtime:runtime-annotation": "1.13.1",
+        "androidx.compose.runtime:runtime-annotation-android": "1.13.1",
         "com.google.errorprone:error_prone_annotations": "2.53.0",
         "com.google.guava:guava": "33.8.0-android",
         "com.hierynomus:asn-one": "0.8.0"
@@ -145,6 +149,8 @@
         ":app|libreReleaseUnitTestCompileClasspath|false"
       ],
       "versions": {
+        "androidx.compose.runtime:runtime-annotation": "1.13.1",
+        "androidx.compose.runtime:runtime-annotation-android": "1.13.1",
         "com.google.guava:guava": "33.8.0-jre"
       }
     },
@@ -159,8 +165,8 @@
         "androidx.annotation:annotation": "1.11.0",
         "androidx.annotation:annotation-experimental": "1.6.0",
         "androidx.annotation:annotation-jvm": "1.11.0",
-        "androidx.compose.runtime:runtime-annotation": "1.13.0",
-        "androidx.compose.runtime:runtime-annotation-android": "1.13.0",
+        "androidx.compose.runtime:runtime-annotation": "1.13.1",
+        "androidx.compose.runtime:runtime-annotation-android": "1.13.1",
         "androidx.concurrent:concurrent-futures": "1.3.0",
         "androidx.concurrent:concurrent-futures-ktx": "1.3.0",
         "androidx.customview:customview": "1.2.0",
@@ -205,6 +211,8 @@
         ":app|libreReleaseUnitTestRuntimeClasspath|false"
       ],
       "versions": {
+        "androidx.compose.runtime:runtime-annotation": "1.13.1",
+        "androidx.compose.runtime:runtime-annotation-android": "1.13.1",
         "com.google.guava:guava": "33.8.0-jre",
         "com.hierynomus:asn-one": "0.8.0"
       }
