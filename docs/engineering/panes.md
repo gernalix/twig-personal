@@ -165,7 +165,8 @@ for limits, source consistency and the planned editing/query boundaries.
 Info card: long-press → "Properties" inserts a tab card below the file's row
 (`PaneViewModel.InfoNode` + a second viewType in FileAdapter); the content comes from
 `FileInfo` using system APIs only (EXIF / MediaMetadataRetriever / PackageManager;
-media track details are enumerated with media3's `MetadataRetriever`).
+media track details are enumerated with `androidx.media3.inspector.MetadataRetriever`,
+kept on the same Media3 release as the Jellyfin FFmpeg decoder).
 **No-full-read rule**: anything requiring a full file read is not fetched automatically
 — remote APKs show no app info, and the hash tab computes automatically for local files
 but requires a tap for network ones.

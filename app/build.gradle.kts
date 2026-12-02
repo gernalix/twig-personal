@@ -273,7 +273,7 @@ dependencies {
     }
     constraints {
         for (module in listOf(
-            "common", "container", "database", "datasource", "decoder", "exoplayer", "extractor",
+            "common", "container", "database", "datasource", "decoder", "exoplayer", "extractor", "inspector",
         )) {
             implementation("androidx.media3:media3-$module") {
                 version { strictly(media3Version) }
@@ -281,6 +281,7 @@ dependencies {
         }
     }
     implementation(libs.androidx.media3.exoplayer)
+    implementation("androidx.media3:media3-inspector:$media3Version")
     implementation(libs.jellyfin.media3.ffmpeg)
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 

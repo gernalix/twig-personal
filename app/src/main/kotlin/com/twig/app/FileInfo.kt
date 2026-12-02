@@ -414,7 +414,7 @@ object FileInfo {
     private fun bitrate(bps: Long): String =
         if (bps >= 1_000_000) "%.1f Mbps".format(bps / 1_000_000.0) else "${bps / 1000} kbps"
 
-    /** Enumerate video/audio/subtitle tracks using ExoPlayer's MetadataRetriever (zero new dependencies). */
+    /** Enumerate video/audio/subtitle tracks using Media3 Inspector's MetadataRetriever. */
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     private fun mediaTracks(ctx: Context, file: XFile, probe: MediaProbe): List<Pair<String, String>> = runCatching {
         val factory = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(
@@ -423,7 +423,7 @@ object FileInfo {
             androidx.media3.extractor.DefaultExtractorsFactory().setMatroskaExtractorFlags(
                 androidx.media3.extractor.mkv.MatroskaExtractor.FLAG_DISABLE_SEEK_FOR_CUES),
         )
-        val retriever = androidx.media3.exoplayer.MetadataRetriever.Builder(ctx,
+        val retriever = androidx.media3.inspector.MetadataRetriever.Builder(ctx,
             androidx.media3.common.MediaItem.fromUri("twig:///media.${OpenFiles.typeExt(file)}"))
             .setMediaSourceFactory(factory).build()
         try {
