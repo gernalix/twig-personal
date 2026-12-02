@@ -26,6 +26,7 @@ implementation androidx.vectordrawable:vectordrawable-animated:1.2.0
 implementation androidx.versionedparcelable:versionedparcelable:1.2.1
 implementation androidx.viewpager:viewpager:1.1.0
 implementation com.github.junrar:junrar:8.1.2
+implementation com.google.errorprone:error_prone_annotations:2.53.0
 implementation com.google.guava:failureaccess:1.0.3
 implementation com.hierynomus:asn-one:0.8.0
 implementation com.squareup.okio:okio:3.18.2
