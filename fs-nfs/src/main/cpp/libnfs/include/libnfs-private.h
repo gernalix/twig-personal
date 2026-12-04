@@ -330,6 +330,9 @@ struct gss_ctx_id_struct;
  */
 #define NFS4_MAX_SLOTS 64
 
+/* Most operations in one COMPOUND that we ask a session for */
+#define NFS4_MAX_OPS 64
+
 /*
  * How long a session may go unused before we send a SEQUENCE just to keep it
  * alive. Any SEQUENCE renews the lease, so ordinary traffic renews it for
@@ -374,6 +377,9 @@ struct rpc_context {
 	uint64_t error_generation;
 	/* Set/read only by the RPC service owner; cleared by context destruction. */
 	uint32_t nfs40_state_error;
+	/* Where the NFSv4.0 server stopped in the shortest COMPOUND it refused
+	 * as too long, 0 if it has refused none. */
+	uint32_t nfs40_refused_ops;
 
         uint32_t program;
         uint32_t version;
@@ -492,6 +498,8 @@ struct rpc_context {
 	uint32_t nfs4_slot_count;
 	uint32_t nfs4_slots_in_use;
 	uint32_t nfs4_slot_hint;
+	/* Most operations the server takes in one COMPOUND on this session. */
+	uint32_t nfs4_max_ops;
 	/* When the session next needs a SEQUENCE to keep its lease alive. */
 	uint64_t nfs4_renew_due;
 	int nfs4_session_valid;
@@ -1427,6 +1435,7 @@ void nfs4_session_put_slot(struct rpc_context *rpc, uint32_t slotid,
                            int rollback);
 int rpc_nfs4_session_is_valid(struct rpc_context *rpc);
 int nfs4_pdu_take_slot(struct rpc_context *rpc, struct rpc_pdu *pdu);
+void nfs4_pdu_sequence_refused(struct rpc_pdu *pdu, const COMPOUND4res *res);
 int nfs4_pdu_retry_delay(struct rpc_context *rpc, struct rpc_pdu *pdu,
                         const COMPOUND4res *res);
 void nfs4_defer_pdu(struct rpc_context *rpc, struct rpc_pdu *pdu);
