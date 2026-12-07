@@ -73,7 +73,7 @@ commands:
       - /home/daniele/projects/codex-roadmap/tools/project_capsule.py
       - --repo
       - .
-      - --db
+      - --megavault-db
       - /home/daniele/.local/share/megavault/megavault.sqlite
       - --mode
       - FAST
@@ -84,7 +84,7 @@ commands:
       - /home/daniele/projects/codex-roadmap/tools/project_capsule.py
       - --repo
       - .
-      - --db
+      - --megavault-db
       - /home/daniele/.local/share/megavault/megavault.sqlite
       - --mode
       - FULL
