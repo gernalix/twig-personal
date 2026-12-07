@@ -1,0 +1,135 @@
+schema_version: c2.project-capsule.v1
+identity:
+  project_id: 124
+  slug: twig-personal
+  repository_id: R0128
+scope:
+  purpose: Maintain the personal fork of the dual-pane Android file manager.
+  boundaries:
+  - Separate runtime checks cover Android devices and signed release builds.
+repository:
+  canonical_workdir: /home/daniele/projects/twig-personal
+  branch_policy: main, single writer, local validation and integration on Fedora.
+architecture:
+  summary: Kotlin and XML views over a common filesystem interface.
+  entrypoints:
+  - gradlew
+  - app
+  important_paths: &id002
+  - gradlew
+  - app
+  - core-fs
+  - fs-network
+  - docs/engineering
+dependencies:
+- name: Gradle wrapper
+  purpose: Run the local capsule tests.
+- name: Android SDK
+  purpose: Project runtime or build tooling.
+data:
+  schema: XFile describes entries and FsRegistry resolves each backend by scheme.
+  migrations: None for the capsule.
+runtime:
+  services: []
+  timers: []
+  containers: []
+devices: []
+commands:
+  setup:
+    not_applicable: Use the existing Fedora tooling.
+  build:
+    argv:
+    - bash
+    - ./gradlew
+    - :app:assembleFullRelease
+    cwd: .
+  test_targeted:
+    argv: &id001
+    - bash
+    - ./gradlew
+    - --offline
+    - --no-daemon
+    - --console=plain
+    - :core-fs:test
+    - :fs-network:test
+    cwd: .
+  test_full:
+    argv: *id001
+    cwd: .
+  lint:
+    argv:
+    - git
+    - diff
+    - --check
+    cwd: .
+  deploy_install:
+    not_applicable: Follow the project operations guide for device or session changes.
+  smoke:
+    not_applicable: Use the project guide for a live runtime check.
+  verify:
+    fast:
+      argv:
+      - python3
+      - /home/daniele/projects/codex-roadmap/tools/project_capsule.py
+      - --repo
+      - .
+      - --db
+      - /home/daniele/.local/share/megavault/megavault.sqlite
+      - --mode
+      - FAST
+      cwd: .
+    full:
+      argv:
+      - python3
+      - /home/daniele/projects/codex-roadmap/tools/project_capsule.py
+      - --repo
+      - .
+      - --db
+      - /home/daniele/.local/share/megavault/megavault.sqlite
+      - --mode
+      - FULL
+      cwd: .
+safety:
+  invariants:
+  - Zero GitHub Actions. Run Git integration and validation on Fedora.
+  risky_operations:
+  - Installing or signing a release affects a device or distribution.
+  recovery:
+  - Follow docs/engineering/build-and-release.md for rollback or release recovery.
+acceptance:
+- Manifest artifacts resolve to tracked sources.
+- Existing Fedora checks for the declared scope pass.
+references:
+  megavault: /home/daniele/.local/share/megavault/megavault.sqlite
+  c2: Historical only.
+freshness:
+  reviewed_commit: ef5f866e4dca9fe4f950df7d4b33928f5cfa8eca
+  watch_paths: *id002
+artifacts:
+  agents: AGENTS.md
+  architecture: docs/engineering/architecture.md
+  operations: docs/engineering/build-and-release.md
+  data_model: core-fs/src/main/kotlin/com/twig/core/XFile.kt
+validation_hooks:
+- id: filesystem-contract-tests
+  argv: *id001
+  cwd: .
+  safe: true
+change_verification:
+- paths:
+  - project-capsule.yaml
+  - AGENTS.md
+  - '*.md'
+  - docs/engineering/*
+  commands:
+  - lint
+  - test_targeted
+- paths:
+  - gradle/*
+  - gradlew
+  - '*.gradle.kts'
+  - core-fs/*
+  - fs-network/*
+  commands:
+  - lint
+  - test_full
