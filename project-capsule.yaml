@@ -45,6 +45,10 @@ commands:
     cwd: .
   test_targeted:
     argv: &id001
+    - env
+    - JAVA_HOME=/usr/lib/jvm/java-25-openjdk
+    - env
+    - JAVA_HOME=/usr/lib/jvm/java-25-openjdk
     - bash
     - ./gradlew
     - --offline
@@ -52,6 +56,8 @@ commands:
     - --console=plain
     - :core-fs:test
     - :fs-network:test
+    - -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk
+    - -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk
     cwd: .
   test_full:
     argv: *id001
@@ -92,6 +98,7 @@ commands:
 safety:
   invariants:
   - Zero GitHub Actions. Run Git integration and validation on Fedora.
+  - Use Fedora OpenJDK 25 for the Gradle capsule tests.
   risky_operations:
   - Installing or signing a release affects a device or distribution.
   recovery:
@@ -112,7 +119,20 @@ artifacts:
   data_model: core-fs/src/main/kotlin/com/twig/core/XFile.kt
 validation_hooks:
 - id: filesystem-contract-tests
-  argv: *id001
+  argv:
+  - env
+  - JAVA_HOME=/usr/lib/jvm/java-25-openjdk
+  - env
+  - JAVA_HOME=/usr/lib/jvm/java-25-openjdk
+  - bash
+  - ./gradlew
+  - --offline
+  - --no-daemon
+  - --console=plain
+  - :core-fs:test
+  - :fs-network:test
+  - -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk
+  - -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk
   cwd: .
   safe: true
 change_verification:
