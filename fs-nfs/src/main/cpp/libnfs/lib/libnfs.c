@@ -784,7 +784,21 @@ nfs_destroy_url(struct nfs_url *url)
 	free(url);
 }
 
-#define MAX_CLIENT_NAME 64
+#define MAX_CLIENT_NAME 128
+
+static uint32_t
+nfs4_next_client_seq(void)
+{
+#if defined(HAVE_MULTITHREADING) && defined(HAVE_STDATOMIC_H)
+        static atomic_uint seq;
+
+        return atomic_fetch_add_explicit(&seq, 1, memory_order_relaxed) + 1;
+#else
+        static uint32_t seq;
+
+        return ++seq;
+#endif
+}
 
 struct nfs_context *
 nfs_init_context(void)
@@ -868,24 +882,10 @@ nfs_init_context(void)
         }
         nfs4_set_verifier(nfs, verifier);
 
-        /*
-         * The client name is the NFSv4 client identity. It must differ for
-         * every context: a second SETCLIENTID under an id the server already
-         * knows means "that client rebooted", and the server then purges the
-         * state -- including open stateids -- belonging to the earlier
-         * context. pid plus whole seconds is not enough, because an
-         * application that mounts several exports does so well within one
-         * second and every context after the first evicts its predecessors,
-         * which then fail with NFS4ERR_EXPIRED / NFS4ERR_STALE_CLIENTID.
-         *
-         * Adding the context address and a millisecond timestamp makes the
-         * name unique without needing a lock or an atomic counter: two live
-         * contexts cannot share an address, and an address can only be reused
-         * once the previous context has been destroyed, at which point its
-         * state is no longer wanted.
-         */
-        snprintf(client_name, MAX_CLIENT_NAME, "Libnfs pid:%d %" PRIu64 " %p",
-                 getpid(), rpc_current_time(), (void *)nfs);
+        /* The NFSv4 client identity: no two contexts may share it */
+        snprintf(client_name, MAX_CLIENT_NAME,
+                 "Libnfs pid:%d %" PRIu64 " %" PRIu32 " %p", getpid(),
+                 rpc_current_time(), nfs4_next_client_seq(), (void *)nfs);
         nfs4_set_client_name(nfs, client_name);
 
 #ifdef HAVE_MULTITHREADING
