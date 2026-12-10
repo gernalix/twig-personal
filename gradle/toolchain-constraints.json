@@ -14,7 +14,7 @@
         "com.google.guava:guava": "33.8.0-jre",
         "com.google.j2objc:j2objc-annotations": "3.1",
         "com.google.jimfs:jimfs": "1.3.2",
-        "com.google.protobuf:protobuf-java": "4.36.2",
+        "com.google.protobuf:protobuf-java": "4.37.0",
         "com.sun.istack:istack-commons-runtime": "3.0.12",
         "com.sun.xml.fastinfoset:FastInfoset": "1.2.18",
         "commons-codec:commons-codec": "1.23.0",
@@ -114,6 +114,7 @@
         "com.google.guava:failureaccess": "1.0.3",
         "com.google.guava:guava": "33.8.0-android",
         "com.hierynomus:asn-one": "0.8.0",
+        "com.hierynomus:sshj": "0.50.0",
         "commons-codec:commons-codec": "1.23.0",
         "commons-io:commons-io": "2.22.0",
         "org.apache.commons:commons-lang3": "3.22.0",
@@ -138,7 +139,8 @@
         "androidx.compose.runtime:runtime-annotation-android": "1.13.1",
         "com.google.errorprone:error_prone_annotations": "2.53.0",
         "com.google.guava:guava": "33.8.0-android",
-        "com.hierynomus:asn-one": "0.8.0"
+        "com.hierynomus:asn-one": "0.8.0",
+        "com.hierynomus:sshj": "0.50.0"
       }
     },
     {
@@ -189,6 +191,7 @@
         "com.google.errorprone:error_prone_annotations": "2.53.0",
         "com.google.guava:guava": "33.8.0-jre",
         "com.hierynomus:asn-one": "0.8.0",
+        "com.hierynomus:sshj": "0.50.0",
         "commons-codec:commons-codec": "1.23.0",
         "commons-io:commons-io": "2.22.0",
         "org.apache.commons:commons-lang3": "3.22.0",
@@ -214,7 +217,8 @@
         "androidx.compose.runtime:runtime-annotation": "1.13.1",
         "androidx.compose.runtime:runtime-annotation-android": "1.13.1",
         "com.google.guava:guava": "33.8.0-jre",
-        "com.hierynomus:asn-one": "0.8.0"
+        "com.hierynomus:asn-one": "0.8.0",
+        "com.hierynomus:sshj": "0.50.0"
       }
     },
     {
@@ -292,7 +296,7 @@
         ":fs-zstd|unified-test-platform-gradle-work-action|false"
       ],
       "versions": {
-        "com.google.protobuf:protobuf-java": "4.36.2",
+        "com.google.protobuf:protobuf-java": "4.37.0",
         "org.jetbrains.kotlin:kotlin-stdlib": "2.4.21",
         "org.jetbrains.kotlin:kotlin-stdlib-jdk7": "2.4.21",
         "org.jetbrains.kotlin:kotlin-stdlib-jdk8": "2.4.21",
@@ -385,8 +389,8 @@
         "com.google.guava:guava": "33.8.0-jre",
         "com.google.j2objc:j2objc-annotations": "3.1",
         "com.google.jimfs:jimfs": "1.3.2",
-        "com.google.protobuf:protobuf-java": "4.36.2",
-        "com.google.protobuf:protobuf-java-util": "4.36.2",
+        "com.google.protobuf:protobuf-java": "4.37.0",
+        "com.google.protobuf:protobuf-java-util": "4.37.0",
         "com.squareup:javawriter": "2.5.1",
         "com.sun.istack:istack-commons-runtime": "3.0.12",
         "com.sun.xml.fastinfoset:FastInfoset": "1.2.18",
