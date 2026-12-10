@@ -19,6 +19,10 @@ Music inside mounted restic repositories and archives uses an in-memory queue
 These tracks cannot be favorited, saved into playlists or exported; player exit
 clears the queue. Resolve them through the live filesystem, without reopening a
 repository or archive from a persisted descriptor.
+For a video opened from an ordinary file pane, Previous and Next use the visible videos
+from its directory in the pane's current order, including per-directory sort settings.
+Server-managed episode queues still use server order. Episode auto-play, intro/outro
+marks and shared playback choices apply when the queue follows the series order.
 Continue Watching (`PlaybackStore`) retains a `pendingNext` destination after confirmed
 local/file-backend episode completion, including automatic ending skips. This is a zero-position
 destination, never watched progress: quick exits, buffering and failures leave it intact;
@@ -93,8 +97,9 @@ including local aliases and external-storage SAF documents). Missing apps retain
 
 **Network video thumbnails** (★ see [docs/lessons/thumbnails.md](../lessons/thumbnails.md) for the full saga): instead of
 downloading the whole file, Twig parses the container itself to locate the keyframe at
-1/10 of the duration and downloads only ~2 MB. MP4 parses the moov sample tables
-(`findKeyframeOffset`); MKV parses EBML (SeekHead → Cues → target Cluster).
+1/10 of the duration. MP4 parses the moov sample tables (`findKeyframeOffset`) and prefetches
+up to 1 MiB around an exact keyframe offset. The decoder can fetch more through the
+positional read cache for large frames. MKV parses EBML (SeekHead → Cues → target Cluster).
 All four network backends (SMB/WebDAV/SFTP/FTP) implement an efficient `openRandom`
 (`FileSystem.randomAccessEfficient() == true`), which player seeking benefits from too.
 
