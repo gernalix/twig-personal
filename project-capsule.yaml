@@ -110,7 +110,7 @@ references:
   megavault: /home/daniele/.local/share/megavault/megavault.sqlite
   c2: Historical only.
 freshness:
-  reviewed_commit: 8b7c582bce7974b709f1f9825e8fb34f74e1d03a
+  reviewed_commit: 2eeb4a1b98121438c2b081b1e30757ee2afcd7ea
   watch_paths: *id002
 artifacts:
   agents: AGENTS.md
