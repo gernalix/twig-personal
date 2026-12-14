@@ -73,6 +73,12 @@ uses `tools/verify-apk.py` before publishing. Stable releases use `tools/release
   JAR and the distribution against the [official checksums](https://gradle.org/release-checksums/).
   Keep `distributionSha256Sum` in sync with `distributionUrl` and test the new
   distribution with `./gradlew --version` before running the offline checks.
+- Update the Kotlin plugin in `gradle/libs.versions.toml` together with the
+  Kotlin minimums in `gradle/dependency-constraints.txt` and
+  `gradle/toolchain-constraints.json`. Check the resolved classpaths and
+  compile both Full and Libre. Kotlin 2.5 removed the empty
+  `*ImplementationDependenciesMetadata` configurations kept for binary
+  compatibility in 2.4 ([KT-80897](https://youtrack.jetbrains.com/issue/KT-80897)).
 - **Release is signed with our own keystore**, whose credentials are read from
   `keystore.properties` in the repository root (path and passwords are in
   `AGENTS.local.md`; neither the key nor that file is committed).
