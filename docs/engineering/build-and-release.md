@@ -69,6 +69,10 @@ uses `tools/verify-apk.py` before publishing. Stable releases use `tools/release
 
 ## Build environment
 
+- Use the checked-in Gradle wrapper. When updating it, verify both the wrapper
+  JAR and the distribution against the [official checksums](https://gradle.org/release-checksums/).
+  Keep `distributionSha256Sum` in sync with `distributionUrl` and test the new
+  distribution with `./gradlew --version` before running the offline checks.
 - **Release is signed with our own keystore**, whose credentials are read from
   `keystore.properties` in the repository root (path and passwords are in
   `AGENTS.local.md`; neither the key nor that file is committed).
