@@ -356,7 +356,7 @@ int rpc_set_username(struct rpc_context *rpc, const char *username)
 #ifdef HAVE_LIBKRB5
         free(discard_const(rpc->username));
         rpc->username = NULL;
-                
+
         if (username == NULL) {
                 return 0;
         }
@@ -410,7 +410,7 @@ void rpc_set_error(struct rpc_context *rpc, const char *error_string, ...)
 {
         va_list ap;
 	char *old_error_string = NULL;
-        
+
 #ifdef HAVE_MULTITHREADING
         if (rpc->multithreading_enabled) {
                 nfs_mt_mutex_lock(&rpc->rpc_mutex);
@@ -672,6 +672,7 @@ void rpc_destroy_context(struct rpc_context *rpc)
 	assert(rpc->magic == RPC_CONTEXT_MAGIC);
 
 	rpc_nfs40_stop_renew(rpc);
+	rpc_cancel_connect(rpc);
 	rpc_fail_reading_pdu(rpc, RPC_STATUS_CANCEL, NULL);
 	rpc_purge_all_pdus(rpc, RPC_STATUS_CANCEL, NULL);
 	if (rpc->nfs40_renew_auth) {

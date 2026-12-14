@@ -175,7 +175,7 @@ set_nonblocking(int fd)
 static void
 set_nolinger(int fd)
 {
-#if !defined(PS2_EE)        
+#if !defined(PS2_EE)
 	struct linger lng;
 	lng.l_onoff = 1;
 	lng.l_linger = 0;
@@ -1077,7 +1077,7 @@ rpc_read_from_socket(struct rpc_context *rpc)
                 } else {
                         rpc_advance_cursor(rpc, &rpc->pdu->in, count);
                 }
-                
+
                 if (rpc->inpos == rpc->pdu_size) {
                         switch (rpc->state) {
                         case READ_RM:
@@ -1212,7 +1212,7 @@ rpc_read_from_socket(struct rpc_context *rpc)
                                  * PAYLOAD and FRAGMENT
                                  */
                                 rpc->rm_prefetch = prefetch;
-                                rpc->inpos = 0;   
+                                rpc->inpos = 0;
 
                                 if (!rpc->is_server_context && !rpc->reading_call) {
                                         /* Unknown xid, either unsolicited
@@ -1482,6 +1482,12 @@ maybe_call_connect_cb(struct rpc_context *rpc, int status)
 
 	rpc->connect_cb = NULL;
 	tmp_cb(rpc, status, rpc->error_string, rpc->connect_data);
+}
+
+void
+rpc_cancel_connect(struct rpc_context *rpc)
+{
+	maybe_call_connect_cb(rpc, RPC_STATUS_CANCEL);
 }
 
 /*
@@ -2375,7 +2381,7 @@ rpc_connect_sockaddr_async(struct rpc_context *rpc)
 	{
 		struct sockaddr_storage ss;
 		struct sockaddr_in *sin;
-#if !defined(PS3_PPU) && !defined(PS2_EE)		
+#if !defined(PS3_PPU) && !defined(PS2_EE)
 		struct sockaddr_in6 *sin6;
 #endif
 		static int portOfs = 0;
@@ -2384,7 +2390,7 @@ rpc_connect_sockaddr_async(struct rpc_context *rpc)
 		int startOfs, port, rc;
 
 		sin  = (struct sockaddr_in *)&ss;
-#if !defined(PS3_PPU) && !defined(PS2_EE)        
+#if !defined(PS3_PPU) && !defined(PS2_EE)
 		sin6 = (struct sockaddr_in6 *)&ss;
 #endif
 		if (portOfs == 0) {
@@ -2965,7 +2971,7 @@ rpc_reconnect_requeue(struct rpc_context *rpc)
          * Drop all fragments on reconnect
          */
         rpc_free_all_fragments(rpc);
-        
+
 	/* Socket is closed so we will not get any replies to any commands
 	 * in flight. Move them all over from the waitpdu queue back to the
          * out queue.
