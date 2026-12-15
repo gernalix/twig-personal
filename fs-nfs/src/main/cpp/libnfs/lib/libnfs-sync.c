@@ -182,7 +182,7 @@ nfs_destroy_cb_sem(struct sync_cb_data *cb_data)
         }
         cb_data->has_sem = 0;
 #endif
-}        
+}
 
 static inline void
 cb_data_is_finished(struct sync_cb_data *cb_data, int status)
@@ -662,6 +662,78 @@ nfs4_lstat64(struct nfs_context *nfs, const char *path,
 	return cb_data.status;
 }
 
+static void
+nfs4_getattr_cb(int status, struct nfs_context *nfs, void *data,
+                void *private_data)
+{
+	struct sync_cb_data *cb_data = private_data;
+	struct fattr4 *src = data;
+	struct fattr4 *dst = cb_data->return_data;
+	size_t len;
+
+	if (status < 0) {
+		nfs_set_error(nfs, "getattr call failed with \"%s\"",
+                              nfs_get_error(nfs));
+                goto finished;
+	}
+
+	len = src->attrmask.bitmap4_len * sizeof(uint32_t);
+	if (len) {
+		dst->attrmask.bitmap4_val = malloc(len);
+		if (dst->attrmask.bitmap4_val == NULL) {
+			nfs_set_error(nfs, "Out of memory");
+			status = -ENOMEM;
+			goto finished;
+		}
+		memcpy(dst->attrmask.bitmap4_val, src->attrmask.bitmap4_val, len);
+	}
+	dst->attrmask.bitmap4_len = src->attrmask.bitmap4_len;
+
+	len = src->attr_vals.attrlist4_len;
+	if (len) {
+		dst->attr_vals.attrlist4_val = malloc(len);
+		if (dst->attr_vals.attrlist4_val == NULL) {
+			nfs4_free_fattr4(dst);
+			nfs_set_error(nfs, "Out of memory");
+			status = -ENOMEM;
+			goto finished;
+		}
+		memcpy(dst->attr_vals.attrlist4_val,
+		       src->attr_vals.attrlist4_val, len);
+	}
+	dst->attr_vals.attrlist4_len = src->attr_vals.attrlist4_len;
+
+ finished:
+        cb_data_is_finished(cb_data, status);
+}
+
+int
+nfs4_getattr(struct nfs_context *nfs, const char *path,
+             const uint32_t *bitmap, uint32_t bitmap_len,
+             struct fattr4 *attrs)
+{
+	struct sync_cb_data cb_data;
+
+	memset(attrs, 0, sizeof(*attrs));
+	cb_data.return_data = attrs;
+        if (nfs_init_cb_data(&nfs, &cb_data)) {
+                return -1;
+        }
+
+	if (nfs4_getattr_async(nfs, path, bitmap, bitmap_len,
+                               nfs4_getattr_cb, &cb_data) != 0) {
+		nfs_set_error(nfs, "nfs4_getattr_async failed. %s",
+                              nfs_get_error(nfs));
+                nfs_destroy_cb_sem(&cb_data);
+		return -1;
+	}
+
+	wait_for_nfs_reply(nfs, &cb_data);
+        nfs_destroy_cb_sem(&cb_data);
+
+	return cb_data.status;
+}
+
 /*
  * open()
  */
@@ -692,7 +764,7 @@ nfs_open(struct nfs_context *nfs, const char *path, int flags,
 	struct sync_cb_data cb_data;
         int retry = 0;
         struct nfs_context *onfs = nfs;
-        
+
  try_again:
         nfs = onfs;
 	cb_data.return_data = nfsfh;
@@ -1375,7 +1447,7 @@ int nfs_rmdir(struct nfs_context *nfs, const char *path)
 
 	wait_for_nfs_reply(nfs, &cb_data);
         nfs_destroy_cb_sem(&cb_data);
-        
+
 	return cb_data.status;
 }
 
@@ -3001,7 +3073,7 @@ nfs4_getacl_cb(int status, struct nfs_context *nfs, void *data, void *private_da
                 status = -ENOMEM;
 		nfs_set_error(nfs, "Failed to allocate fattr4_acl_val");
                 goto finished;
-        }                
+        }
         for (i = 0; i < dst->fattr4_acl_len; i++) {
                 dst->fattr4_acl_val[i].type = src->fattr4_acl_val[i].type;
                 dst->fattr4_acl_val[i].flag = src->fattr4_acl_val[i].flag;

@@ -446,6 +446,8 @@ nfs_set_context_args(struct nfs_context *nfs, const char *arg, const char *val)
 		nfs_set_nfsport(nfs, atoi(val));
 	} else if (!strcmp(arg, "mountport")) {
 		nfs_set_mountport(nfs, atoi(val));
+	} else if (!strcmp(arg, "rawmountpath")) {
+		nfs->nfsi->raw_mount_path = !!atoi(val);
 	} else if (!strcmp(arg, "rsize")) {
 		nfs_set_readmax(nfs, atoi(val));
 	} else if (!strcmp(arg, "wsize")) {
@@ -726,6 +728,14 @@ flags:
 		nfs_destroy_url(urls);
 		return NULL;
 	}
+
+	/* Some NFSv3 servers want a MOUNT path without the leading slash */
+	if (nfs->nfsi->raw_mount_path && nfs->nfsi->version == NFS_V3 &&
+	    !nfs->nfsi->default_version &&
+	    urls->path && urls->path[0] == '/' && urls->path[1] != '\0') {
+		memmove(urls->path, urls->path + 1, strlen(urls->path));
+	}
+
 	if (urls->server && strlen(urls->server) <= 1) {
 		free(urls->server);
 		urls->server = NULL;
@@ -1764,6 +1774,33 @@ nfs4_free_stat64(struct nfs4_stat_64 *st)
         free(st->nfs_group);
         st->nfs_user = NULL;
         st->nfs_group = NULL;
+}
+
+int
+nfs4_getattr_async(struct nfs_context *nfs, const char *path,
+                   const uint32_t *bitmap, uint32_t bitmap_len,
+                   nfs_cb cb, void *private_data)
+{
+	switch (nfs->nfsi->version) {
+#ifdef HAVE_NFS4_2
+        case NFS_V4_2:
+#endif
+        case NFS_V4:
+                return nfs4_getattr_bitmap_async(nfs, path, bitmap, bitmap_len,
+                                                 cb, private_data);
+        default:
+                nfs_set_error(nfs, "%s is only supported for NFSv4",
+                              __FUNCTION__);
+                return -1;
+        }
+}
+
+void
+nfs4_free_fattr4(struct fattr4 *attrs)
+{
+        free(attrs->attrmask.bitmap4_val);
+        free(attrs->attr_vals.attrlist4_val);
+        memset(attrs, 0, sizeof(*attrs));
 }
 
 int

@@ -1141,6 +1141,7 @@ struct nfs_context_internal {
        int version;
        int nfsport;
        int mountport;
+       int raw_mount_path;
        uint32_t readdir_dircount;
        uint32_t readdir_maxcount;
 
@@ -1507,6 +1508,9 @@ int nfs4_rmdir_async(struct nfs_context *nfs, const char *path, nfs_cb cb,
 int nfs4_xstat64_async(struct nfs_context *nfs, const char *path,
                        int no_follow, int nfs4_stat, nfs_cb cb,
                        void *private_data);
+int nfs4_getattr_bitmap_async(struct nfs_context *nfs, const char *path,
+                              const uint32_t *bitmap, uint32_t bitmap_len,
+                              nfs_cb cb, void *private_data);
 int nfs4_statvfs_async(struct nfs_context *nfs, const char *path, nfs_cb cb,
                        void *private_data);
 int nfs4_statvfs64_async(struct nfs_context *nfs, const char *path, nfs_cb cb,

@@ -1923,7 +1923,9 @@ nfs4_lookup_path_1_cb(struct rpc_context *rpc, int status, void *command_data,
                 return;
         }
 
-        for (i = 0; i < (int)res->resarray.resarray_len; i++) {
+        /* Only the walk's own GETATTR, not one a filler added */
+        for (i = 0; i < (int)res->resarray.resarray_len &&
+                     i < (int)data->walk.reads; i++) {
                 if (res->resarray.resarray_val[i].resop == OP_GETATTR) {
                         GETATTR4resok *garesok;
                         struct nfs_stat_64 st;
@@ -2998,6 +3000,83 @@ nfs4_xstat64_async(struct nfs_context *nfs, const char *path, int no_follow,
         }
 
         if (nfs4_lookup_path_async(nfs, data, nfs4_xstat64_cb) < 0) {
+                free_nfs4_cb_data(data);
+                return -1;
+        }
+
+        return 0;
+}
+
+static int
+nfs4_populate_getattr_bitmap(struct nfs4_cb_data *data, nfs_argop4 *op)
+{
+        return nfs4_op_getattr(data->nfs, op, data->filler.blob0.val,
+                               data->filler.blob0.len);
+}
+
+static void
+nfs4_getattr_bitmap_cb(struct rpc_context *rpc, int status,
+                       void *command_data, void *private_data)
+{
+        struct nfs4_cb_data *data = private_data;
+        struct nfs_context *nfs = data->nfs;
+        COMPOUND4res *res = command_data;
+        GETATTR4resok *garesok;
+
+        assert(rpc->magic == RPC_CONTEXT_MAGIC);
+
+        if (check_nfs4_error(nfs, status, data, res, "GETATTR")) {
+                return;
+        }
+
+        /* The path walk adds a standard GETATTR before the caller's custom GETATTR. */
+        if (data->walk.reads >= res->resarray.resarray_len ||
+            res->resarray.resarray_val[data->walk.reads].resop != OP_GETATTR) {
+                nfs_set_error(nfs, "No GETATTR result.");
+                data->cb(-EINVAL, nfs, nfs_get_error(nfs), data->private_data);
+                free_nfs4_cb_data(data);
+                return;
+        }
+        garesok = &res->resarray.resarray_val[data->walk.reads].nfs_resop4_u.opgetattr.GETATTR4res_u.resok4;
+
+        data->cb(0, nfs, &garesok->obj_attributes, data->private_data);
+        free_nfs4_cb_data(data);
+}
+
+int
+nfs4_getattr_bitmap_async(struct nfs_context *nfs, const char *path,
+                          const uint32_t *bitmap, uint32_t bitmap_len,
+                          nfs_cb cb, void *private_data)
+{
+        struct nfs4_cb_data *data;
+
+        if (bitmap == NULL || bitmap_len == 0 || bitmap_len > INT_MAX) {
+                nfs_set_error(nfs, "Invalid GETATTR bitmap.");
+                return -1;
+        }
+
+        data = init_cb_data_full_path(nfs, path);
+        if (data == NULL) {
+                return -1;
+        }
+
+        data->flags |= LOOKUP_FLAG_NO_FOLLOW;
+        data->cb            = cb;
+        data->private_data  = private_data;
+        data->filler.func   = nfs4_populate_getattr_bitmap;
+        data->filler.max_op = 1;
+        data->filler.blob0.val = calloc(bitmap_len, sizeof(uint32_t));
+        if (data->filler.blob0.val == NULL) {
+                nfs_set_error(nfs, "Out of memory. Failed to allocate "
+                              "GETATTR bitmap.");
+                free_nfs4_cb_data(data);
+                return -1;
+        }
+        memcpy(data->filler.blob0.val, bitmap, bitmap_len * sizeof(uint32_t));
+        data->filler.blob0.len  = bitmap_len;
+        data->filler.blob0.free = free;
+
+        if (nfs4_lookup_path_async(nfs, data, nfs4_getattr_bitmap_cb) < 0) {
                 free_nfs4_cb_data(data);
                 return -1;
         }

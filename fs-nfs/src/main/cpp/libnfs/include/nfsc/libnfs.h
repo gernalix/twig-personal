@@ -191,7 +191,7 @@ EXTERN void nfs_set_security(struct nfs_context *nfs, enum rpc_sec sec);
  * Set readonly parameter of the mount.
  */
 EXTERN void nfs_set_readonly(struct nfs_context *nfs, int readonly);
-        
+
 /*
  * Various transport level security values that map to the mount option
  * xprtsec=[none,tls,mtls].
@@ -325,6 +325,13 @@ EXTERN int nfs_set_hash_size(struct nfs_context *nfs, int hashes);
  * mountport=<port>  : Use this port for the MOUNT protocol instead of
  *                     using portmapper. This argument is ignored for NFSv4
  *                     as it does not use the MOUNT protocol.
+ * rawmountpath=<0|1>
+ *                   : Send MOUNT protocol paths without a leading slash, for
+ *                     servers that reject an export path that starts with one.
+ *                     Exactly one leading slash is removed from the export.
+ *                     Default is 0. This requires version=3 and is ignored
+ *                     otherwise, as NFSv4 walks the export path itself and
+ *                     needs the leading slash.
  * readdir-buffer=<count> | readdir-buffer=<dircount>,<maxcount>
  *                   : Set the buffer size for READDIRPLUS, where dircount is
  *                     the maximum amount of bytes the server should use to
@@ -387,7 +394,7 @@ EXTERN void nfs_set_readmax(struct nfs_context *nfs, size_t readmax);
  * Set the maximum supported WRITE size by the server
  */
 EXTERN void nfs_set_writemax(struct nfs_context *nfs, size_t writemax);
-        
+
 /*
  *  MODIFY CONNECT PARAMETERS
  */
@@ -737,6 +744,48 @@ struct nfs4_stat_64 {
 EXTERN void nfs4_free_stat64(struct nfs4_stat_64 *st);
 
 /*
+ * Async NFSv4 GETATTR with a caller-provided attribute bitmap.
+ * bitmap_len is the number of uint32_t words.
+ * Like nfs4_lstat64_async(), the last component is not followed if it is
+ * a symlink.
+ *
+ * Function returns
+ *  0 : The command was queued successfully. The callback will be invoked once
+ *      the command completes.
+ * <0 : An error occurred when trying to queue the command.
+ *      The callback will not be invoked.
+ *
+ * When the callback is invoked, status indicates the result:
+ *  0 : Success.
+ *      data is struct fattr4 *, valid only during the callback.
+ * -errno : An error occurred.
+ *          data is the error string.
+ */
+EXTERN int nfs4_getattr_async(struct nfs_context *nfs, const char *path,
+                              const uint32_t *bitmap, uint32_t bitmap_len,
+                              nfs_cb cb, void *private_data);
+
+struct fattr4;
+
+/*
+ * Sync nfs4_getattr(<filename>, <bitmap>)
+ * Same as nfs4_getattr_async(), with the result copied into attrs.
+ * Function returns
+ *      0 : The operation was successful. Call nfs4_free_fattr4(attrs)
+ *          once done with the structure.
+ * -errno : The command failed.
+ */
+EXTERN int nfs4_getattr(struct nfs_context *nfs, const char *path,
+                        const uint32_t *bitmap, uint32_t bitmap_len,
+                        struct fattr4 *attrs);
+
+/*
+ * Free the buffers in a struct fattr4 filled in by nfs4_getattr().
+ * The structure itself is owned by the caller.
+ */
+EXTERN void nfs4_free_fattr4(struct fattr4 *attrs);
+
+/*
  * Async nfs4_stat64(<filename>)
  * Function returns
  *  0 : The command was queued successfully. The callback will be invoked once
@@ -946,7 +995,7 @@ EXTERN int nfs_preadv_async(struct nfs_context *nfs, struct nfsfh *nfsfh,
  */
 EXTERN int nfs_preadv(struct nfs_context *nfs, struct nfsfh *nfsfh,
                       const struct iovec *iov, int iovcnt, uint64_t offset);
-        
+
 
 
 /*
@@ -2365,7 +2414,7 @@ EXTERN void nfs4_set_verifier(struct nfs_context *nfs, const char *verifier);
 
 /*
  * MULTITHREADING
- */        
+ */
 /*
  * This function starts a separate service thread for multithreading support.
  * When multithreading is enabled the eventdriven async API is no longer
