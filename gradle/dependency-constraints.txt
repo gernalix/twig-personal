@@ -1,4 +1,6 @@
 # Verified minimum versions for resolvable application and test classpaths.
+implementation androidx.activity:activity:1.13.1
+implementation androidx.activity:activity-ktx:1.13.1
 implementation androidx.annotation:annotation:1.11.0
 implementation androidx.annotation:annotation-experimental:1.6.0
 implementation androidx.annotation:annotation-jvm:1.11.0
