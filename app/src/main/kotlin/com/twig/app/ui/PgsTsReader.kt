@@ -143,10 +143,10 @@ class PgsTsReader(private val language: String?) : ElementaryStreamReader {
         }
     }
 
-    override fun packetFinished(isEndOfInput: Boolean) {
+    override fun endOfInputReached() {
         // Under normal conditions, [consume] already cuts the sample on the END segment;
         // this only catches a trailing packet that has no END on it.
-        if (isEndOfInput && sampleBytesWritten > 0) {
+        if (sampleBytesWritten > 0) {
             output.sampleMetadata(sampleTimeUs, C.BUFFER_FLAG_KEY_FRAME, sampleBytesWritten, 0, null)
             sampleBytesWritten = 0
             headerBytes = 0

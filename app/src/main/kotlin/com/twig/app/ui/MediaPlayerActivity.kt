@@ -468,7 +468,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
         // becomingNoisy is also on — auto-pause without speaker output when headphones unplug
         // or Bluetooth disconnects.
         val p = ExoPlayer.Builder(this, renderers)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(this, MediaSources.extractors()))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(this, MediaSources.extractors(this)))
             .setLoadControl(loadControl())
             .setAudioAttributes(
                 playbackAudioAttributes,
@@ -673,7 +673,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
                     p.setMediaItem(MediaItem.fromUri(Uri.fromFile(java.io.File(target.path))))
                 } else {
                     val opened = PlaybackConnection.open {
-                        MediaSources.forPlayer(target) {
+                        MediaSources.forPlayer(this@MediaPlayerActivity, target) {
                             // Connection succeeded: container probing and a long seek may legitimately
                             // take more than ten seconds, especially with large M2TS files.
                             handler.post {

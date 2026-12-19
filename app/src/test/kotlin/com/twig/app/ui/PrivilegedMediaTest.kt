@@ -87,7 +87,7 @@ class PrivilegedMediaTest {
     }
 
     @Test fun restrictedVideoReadsAndSeeksThroughFilesystem() {
-        val (source, shared) = MediaSources.networkEager(file("mp4"))
+        val (source, shared) = MediaSources.networkEager(app, file("mp4"))
         try { verifySeek(source) } finally { shared.close() }
         assertEquals(1, opens)
     }

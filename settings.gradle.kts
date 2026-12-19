@@ -19,6 +19,7 @@ dependencyResolutionManagement {
 
 rootProject.name = "Twig"
 include(":app")
+include(":media3-ffmpeg-decoder")
 include(":core-fs")
 include(":fs-local")
 include(":fs-archive")

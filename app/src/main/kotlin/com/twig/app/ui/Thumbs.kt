@@ -738,7 +738,7 @@ object Thumbs {
         if (OpenFiles.directlyReadable(file)) {
             val mediaItem = MediaItem.fromUri(Uri.fromFile(File(file.path)))
             return GlFrameGrabber.grab(
-                ctx, mediaItem, null, VIDEO_FRAME_DIVISOR, VIDEO_TIMEOUT_MS, MediaSources.extractors(),
+                ctx, mediaItem, null, VIDEO_FRAME_DIVISOR, VIDEO_TIMEOUT_MS, MediaSources.extractors(ctx),
             )
         }
         val mediaItem = MediaItem.fromUri("twig:///media.avi")
@@ -750,7 +750,7 @@ object Thumbs {
             val src = BufferedRandomSource(raw)
             val factory = DataSource.Factory { RandomSourceDataSource(src) }
             GlFrameGrabber.grab(
-                ctx, mediaItem, factory, VIDEO_FRAME_DIVISOR, VIDEO_TIMEOUT_MS, MediaSources.extractors(),
+                ctx, mediaItem, factory, VIDEO_FRAME_DIVISOR, VIDEO_TIMEOUT_MS, MediaSources.extractors(ctx),
             )
         }
     }

@@ -65,7 +65,7 @@ still comes from the AAR, so the two must be bumped together; see
 |---|---|---|---|
 | **Termux `terminal-emulator`** | v0.118.0 | **GPL-3.0-only** | Terminal emulator core |
 | **Termux `terminal-view`** | v0.118.0 | **GPL-3.0-only** | Terminal rendering view |
-| **Jellyfin `media3-ffmpeg-decoder`** | 1.9.0+1 | **GPL-3.0** | FFmpeg audio decoding (AC3/EAC3/DTS/TrueHD) |
+| **Media3 FFmpeg decoder (local build)** | 1.11.1 | AndroidX Apache-2.0 / FFmpeg LGPL-2.1-or-later | FFmpeg audio decoding (AC3/EAC3/DTS/TrueHD) |
 
 - **Termux** — https://github.com/termux/termux-app
   The repository as a whole is GPLv3-only. Parts of it derive from
@@ -74,12 +74,12 @@ still comes from the AAR, so the two must be bumped together; see
   Twig contains one original file in the `com.termux.terminal` package
   (`app/src/main/kotlin/com/termux/terminal/TermBridge.kt`) that reaches a
   package-private input queue. It is Twig's own code and contains no Termux source.
-- **Jellyfin AndroidX Media** — https://github.com/jellyfin/jellyfin-androidx-media
-  Released under GPL-3.0 (see the `<licenses>` block in its POM). It bundles a
-  prebuilt FFmpeg; FFmpeg upstream is LGPL-2.1-or-later.
+- **AndroidX Media3 FFmpeg decoder** — https://github.com/androidx/media
+  Twig builds the AndroidX Apache-2.0 decoder with FFmpeg (LGPL-2.1-or-later)
+  using the established Jellyfin codec configuration. See the pinned sources,
+  licenses and build procedure in [decoder provenance](media3-ffmpeg-decoder/README.md).
 
-> **These three are the direct reason Twig is GPL-3.0.** A fork that removes them
-> could consider a more permissive license.
+> **The Termux components require GPL-3.0.**
 
 ### 2.2 Non-free component — `full` flavor only
 
@@ -140,7 +140,7 @@ The Classpath Exception on `desugar_jdk_libs` permits linking without the copyle
 | AndroidX `activity-ktx` | 1.9.1 | Apache-2.0 | — |
 | AndroidX `fragment-ktx` | 1.8.2 | Apache-2.0 | Panes |
 | AndroidX `lifecycle-*-ktx` | 2.8.4 | Apache-2.0 | ViewModel |
-| AndroidX `media3-exoplayer` | 1.9.0 | Apache-2.0 | Player |
+| AndroidX `media3-exoplayer` | 1.11.1 | Apache-2.0 | Player |
 | Apache Commons Net | 3.10.0 | Apache-2.0 | FTP |
 | Apache Commons Compress | 1.26.2 | Apache-2.0 | 7z |
 | SSHJ | 0.38.0 | Apache-2.0 | SFTP / SSH |

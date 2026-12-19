@@ -70,7 +70,7 @@ class DolbyVisionFallbackTest {
         }.createExtractors(uri, emptyMap())[0]
         extractor.init(object : ExtractorOutput {
             override fun track(id: Int, type: Int): TrackOutput =
-                object : ForwardingTrackOutput(DummyTrackOutput()) {
+                object : ForwardingTrackOutput(DiscardingTrackOutput()) {
                     override fun format(format: Format) { formats += format }
                 }
             override fun endTracks() = Unit
@@ -129,7 +129,7 @@ class DolbyVisionFallbackTest {
             val formats = mutableListOf<Format>()
             val bytes = mutableListOf<Byte>()
             var sample: List<Long>? = null
-            val recorder = object : ForwardingTrackOutput(DummyTrackOutput()) {
+            val recorder = object : ForwardingTrackOutput(DiscardingTrackOutput()) {
                 override fun format(format: Format) { formats += format }
                 override fun sampleData(data: ParsableByteArray, length: Int, part: Int) {
                     repeat(length) { bytes += data.readUnsignedByte().toByte() }

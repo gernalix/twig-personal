@@ -1,5 +1,6 @@
 package com.twig.app.ui
 
+import android.content.Context
 import android.net.Uri
 import android.util.Log
 import androidx.media3.common.C
@@ -21,7 +22,10 @@ import androidx.media3.extractor.text.SubtitleParser
 /** Profile 7 is excluded from media3 1.9's automatic HEVC fallback. */
 @UnstableApi
 internal object DolbyVisionFallback {
-    fun format(original: Format, supports: (Format) -> Boolean = ::decoderSupports): Format {
+    fun format(context: Context, original: Format): Format =
+        format(original) { decoderSupports(context, it) }
+
+    fun format(original: Format, supports: (Format) -> Boolean): Format {
         if (original.sampleMimeType != MimeTypes.VIDEO_DOLBY_VISION ||
             original.codecs?.matches(Regex("dvhe\\.07\\.\\d{2}")) != true ||
             original.drmInitData != null
@@ -63,9 +67,9 @@ internal object DolbyVisionFallback {
         }
     }
 
-    private fun decoderSupports(format: Format): Boolean =
+    private fun decoderSupports(context: Context, format: Format): Boolean =
         MediaCodecUtil.getDecoderInfos(requireNotNull(format.sampleMimeType), false, false)
-            .any { it.isFormatSupported(format) }
+            .any { it.isFormatSupported(context, format) }
 }
 
 /** Rewrites video formats before track selection; sample bytes and timestamps pass through.
@@ -74,7 +78,7 @@ internal object DolbyVisionFallback {
 @UnstableApi
 internal class DolbyVisionFallbackExtractorsFactory(
     private val base: ExtractorsFactory,
-    private val transform: (Format) -> Format = { DolbyVisionFallback.format(it) },
+    private val transform: (Format) -> Format,
 ) : ExtractorsFactory {
     override fun createExtractors(): Array<Extractor> = wrap(base.createExtractors())
 

@@ -1,5 +1,6 @@
 package com.twig.app.ui
 
+import android.content.Context
 import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
@@ -48,18 +49,18 @@ object MediaSources {
      * untouched. [DolbyVisionFallbackExtractorsFactory] also allows verified HDR10-compatible
      * Profile 7 tracks to use HEVC when no native Dolby Vision decoder supports the format.
      */
-    fun extractors(): ExtractorsFactory =
+    fun extractors(context: Context): ExtractorsFactory =
         DolbyVisionFallbackExtractorsFactory(
             AviRepairExtractorsFactory(
                 DefaultExtractorsFactory().setSubtitleParserFactory(TwigSubtitleParserFactory()),
             ),
-        )
+        ) { format -> DolbyVisionFallback.format(context.applicationContext, format) }
 
     /** Pre-open shared random source (for the video player). Returns (source, RandomSource to close). */
-    fun networkEager(file: XFile, onConnected: (() -> Unit)? = null): Pair<MediaSource, RandomSource> {
+    fun networkEager(context: Context, file: XFile, onConnected: (() -> Unit)? = null): Pair<MediaSource, RandomSource> {
         val shared = playbackRandom(file, onConnected)
         val factory = DataSource.Factory { RandomSourceDataSource(shared) }
-        val src = ProgressiveMediaSource.Factory(factory, extractors())
+        val src = ProgressiveMediaSource.Factory(factory, extractors(context))
             .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(0))
             .createMediaSource(MediaItem.fromUri("twig:///media.${com.twig.app.OpenFiles.typeExt(file)}"))
         return src to shared
@@ -86,9 +87,9 @@ object MediaSources {
     }
 
     /** Reopen a dedicated source on every attempt; never reuse a disconnected random reader. */
-    internal fun forPlayer(file: XFile, onConnected: (() -> Unit)? = null): PlaybackSource {
+    internal fun forPlayer(context: Context, file: XFile, onConnected: (() -> Unit)? = null): PlaybackSource {
         if (com.twig.app.OpenFiles.typeExt(file) != "m2ts") {
-            val (media, random) = networkEager(file, onConnected)
+            val (media, random) = networkEager(context, file, onConnected)
             return PlaybackSource(media, random)
         }
         val local = com.twig.app.OpenFiles.directlyReadable(file)
@@ -103,7 +104,7 @@ object MediaSources {
                     DataSource.Factory { M2tsStrippingDataSource(base.createDataSource(), length) },
                     newM2tsExtractorsFactory(),
                 )
-            } else ProgressiveMediaSource.Factory(base, extractors())
+            } else ProgressiveMediaSource.Factory(base, extractors(context))
             if (!local) factory.setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(0))
             val uri = if (local) Uri.fromFile(File(file.path)).toString() else "twig:///media.ts"
             return PlaybackSource(factory.createMediaSource(MediaItem.fromUri(uri)), shared)

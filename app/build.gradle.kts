@@ -180,7 +180,7 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-        isCoreLibraryDesugaringEnabled = true // required by the jellyfin ffmpeg decoder
+        isCoreLibraryDesugaringEnabled = true // required by the FFmpeg decoder
     }
 
 
@@ -269,9 +269,6 @@ dependencies {
 
     // Media playback: ExoPlayer (own demuxer, full MKV/MP4) + ffmpeg audio software decode (AC3/EAC3/DTS/TrueHD, etc.)
     val media3Version = libs.versions.media3.get()
-    require(libs.versions.jellyfinFfmpeg.get().substringBefore('+') == media3Version) {
-        "The Jellyfin FFmpeg decoder and Media3 must use the same version"
-    }
     constraints {
         for (module in listOf(
             "common", "container", "database", "datasource", "decoder", "exoplayer", "extractor", "inspector",
@@ -283,7 +280,7 @@ dependencies {
     }
     implementation(libs.androidx.media3.exoplayer)
     implementation("androidx.media3:media3-inspector:$media3Version")
-    implementation(libs.jellyfin.media3.ffmpeg)
+    implementation(project(":media3-ffmpeg-decoder"))
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 
     // Shizuku: run a process under shell (uid 2000), so we can read Android

@@ -42,8 +42,8 @@ as that code is concerned.
 **Scope and its limits — read this before relying on the exception.** A section 7
 additional permission can only be granted by a copyright holder, for their own
 code. The `full` flavor also links GPL-3.0 code the author does **not** own —
-Termux's `terminal-emulator` / `terminal-view` and Jellyfin's
-`media3-ffmpeg-decoder` (see [THIRD_PARTY.md](THIRD_PARTY.md) §2.1). Those
+Termux's `terminal-emulator` / `terminal-view` (see
+[THIRD_PARTY.md](THIRD_PARTY.md) §2.1). Those
 copyright holders have granted no such exception, so on the mainstream reading of
 GPL sections 7 and 10 the exception above does **not** by itself make the `full`
 flavor's combination unimpeachable. It is stated here for transparency rather
@@ -79,8 +79,10 @@ Twig ships the following LGPL-licensed components:
 
 - **libnfs** 18.0.0, in optional NFS builds (`fs-nfs/src/main/cpp/libnfs/`, LGPL-2.1-or-later; generated RPC files BSD-2-Clause)
 - **libsmb2** 2.3.0 (`fs-smb/src/main/cpp/libsmb2/`, LGPL-2.1-or-later)
-- **FFmpeg**, via `org.jellyfin.media3:media3-ffmpeg-decoder` (FFmpeg upstream is
-  LGPL-2.1-or-later; that AAR itself is released under GPL-3.0)
+- **FFmpeg**, via the local `media3-ffmpeg-decoder` module (FFmpeg is
+  LGPL-2.1-or-later; the AndroidX wrapper uses Apache-2.0). The exact source
+  revision, licenses and rebuild instructions are in
+  [decoder provenance](media3-ffmpeg-decoder/README.md).
 
 Section 6 of the LGPL-2.1 requires that recipients be able to relink the program
 against a modified version of the library. Because Twig is distributed in full
