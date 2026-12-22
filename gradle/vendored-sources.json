@@ -9,7 +9,7 @@
   },
   "sahlberg/libnfs": {
     "ref": "master",
-    "revision": "595ee8f4168dd06cfac80055dc3df6594d5fdb4a"
+    "revision": "b66a9253162914893ec83d61fb39f30f01a82fb5"
   },
   "termux/termux-app": {
     "ref": "v0.118.3",

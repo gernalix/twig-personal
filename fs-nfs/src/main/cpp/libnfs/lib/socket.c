@@ -812,7 +812,7 @@ void rpc_finished_pdu(struct rpc_context *rpc)
         }
         rpc->state = READ_RM;
         rpc->inpos  = 0;
-        if (rpc->pdu && (rpc->is_udp == 0 || rpc->is_broadcast == 0)) {
+        if (rpc->pdu) {
 #ifdef HAVE_NFS4_2
                 if (rpc->pdu->nfs4_delay_until) {
                         nfs4_defer_pdu(rpc, rpc->pdu);
@@ -820,7 +820,10 @@ void rpc_finished_pdu(struct rpc_context *rpc)
                         return;
                 }
 #endif
-                rpc_free_pdu(rpc, rpc->pdu);
+                /* A broadcast PDU stays queued for replies from other servers. */
+                if (rpc->is_udp == 0 || rpc->is_broadcast == 0) {
+                        rpc_free_pdu(rpc, rpc->pdu);
+                }
                 rpc->pdu = NULL;
         }
 }
@@ -918,7 +921,8 @@ rpc_read_from_socket(struct rpc_context *rpc)
 		if (!rpc->is_server_context) {
 			rpc->rm_xid[0] = count;
 			rpc->rm_xid[1] = ntohl(*(uint32_t *)(void *)&buf[0]);
-			rpc->pdu = rpc_find_pdu(rpc, ntohl(*(uint32_t *)(void *)&buf[0]));
+			rpc->pdu = rpc_find_pdu_keep_broadcast(rpc,
+                                                              ntohl(*(uint32_t *)(void *)&buf[0]));
 			if (rpc->pdu == NULL) {
 				rpc_set_error(rpc, "Failed to match incoming PDU/XID."
 						" Ignoring PDU");
@@ -934,6 +938,9 @@ rpc_read_from_socket(struct rpc_context *rpc)
                                       "server. Ignoring PDU");
 			free(buf);
 			return -1;
+		}
+		if (rpc->pdu) {
+			rpc_finished_pdu(rpc);
 		}
 		free(buf);
 		return 0;
