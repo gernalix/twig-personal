@@ -65,6 +65,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          # Reuse the large public runtime JAR across hosted jobs without caching builds.
+          cache: gradle
+          cache-dependency-path: app/build.gradle.kts
+          cache-path: '~/.gradle/caches/modules-2/files-2.1/org.robolectric/nativeruntime-dist-compat/*/*/*.jar'
+          cache-read-only: ${{ github.event_name != 'push' }}
       - run: bash tools/ci_android_sdk.sh
       - name: Run filesystem, Git and Android unit tests
         id: jvm
@@ -104,6 +109,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          # Reuse the large public runtime JAR across hosted jobs without caching builds.
+          cache: gradle
+          cache-dependency-path: app/build.gradle.kts
+          cache-path: '~/.gradle/caches/modules-2/files-2.1/org.robolectric/nativeruntime-dist-compat/*/*/*.jar'
+          cache-read-only: ${{ github.event_name != 'push' }}
       - run: bash tools/ci_android_sdk.sh
       - name: Compile and shrink both variants without release keys
         run: |
