@@ -67,8 +67,12 @@ class SqliteBlobDialogTest {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val context = ContextThemeWrapper(activity, R.style.Theme_Twig)
         val job = SupervisorJob()
+        // The worker can finish before Robolectric has attached any visible row.
+        // Release the synthetic IO response only after the initial layout settles.
+        val ready = CompletableDeferred<Unit>()
         val reads = java.util.concurrent.CopyOnWriteArrayList<Pair<Long, Int>>()
         val dialog = SqliteBlobDialog.show(context, "payload", 512, CoroutineScope(job + Dispatchers.Main.immediate)) { offset, length ->
+            ready.await()
             reads.add(offset to length)
             ByteArray(length) { ((offset + it) % 256).toByte() }
         }
@@ -76,15 +80,21 @@ class SqliteBlobDialogTest {
             (0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()
         val list = views(dialog.window!!.decorView).filterIsInstance<RecyclerView>().single()
         try {
-            list.measure(View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY))
-            list.layout(0, 0, 480, 300)
+            val looper = shadowOf(Looper.getMainLooper())
+            fun frame() {
+                looper.idleFor(java.time.Duration.ofMillis(32))
+                list.measure(View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY))
+                list.layout(0, 0, 480, 300)
+            }
+            // Let the posted width update and RecyclerView's next layout complete.
+            repeat(3) { frame() }
+            assertNotNull(list.findViewHolderForAdapterPosition(0))
+            ready.complete(Unit)
             fun text() = list.findViewHolderForAdapterPosition(0)?.itemView
                 ?.findViewById<android.widget.TextView>(R.id.hex)?.text?.toString().orEmpty()
             for (attempt in 0 until 200) {
-                // Advance a frame so the posted RecyclerView rebind runs after the IO read.
-                shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(32))
-                list.layout(0, 0, 480, 300)
+                frame()
                 if (text().startsWith("00 01")) break
                 Thread.sleep(5)
             }
