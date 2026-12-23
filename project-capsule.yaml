@@ -70,12 +70,12 @@ safety:
   - Follow docs/engineering/build-and-release.md for rollback or release recovery.
 acceptance:
 - Manifest artifacts resolve to tracked sources.
-- The host, tests, packages and decoder jobs succeed for this SHA, including both unsigned release variants.
+- The host, tests, packages, compatibility, decoder and graph jobs succeed for this SHA, including both unsigned release variants.
 references:
   megavault: Private local registry, never required in CI.
   c2: Historical only.
 freshness:
-  reviewed_commit: 118b59c061a2b9a663b08c7f732b6e21f4549632
+  reviewed_commit: e08f9c4216110cbdbedff73aab6674d992ac58b0
   watch_paths: *id002
 artifacts:
   agents: AGENTS.md
