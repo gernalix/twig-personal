@@ -8,8 +8,8 @@ scope:
   boundaries:
   - Separate runtime checks cover Android devices and signed release builds.
 repository:
-  canonical_workdir: /home/daniele/projects/twig-personal
-  branch_policy: main, single writer, local validation and integration on Fedora.
+  canonical_workdir: ~/projects/twig-personal
+  branch_policy: Push task branches, require GitHub Actions for the candidate SHA, then integrate serially on main.
 architecture:
   summary: Kotlin and XML views over a common filesystem interface.
   entrypoints:
@@ -26,9 +26,13 @@ architecture:
   - core-fs
   - fs-network
   - docs/engineering
+  - .github/workflows
+  - .github/ci
+  - tools
+  - AGENTS.md
 dependencies:
 - name: Gradle wrapper
-  purpose: Run the local capsule tests.
+  purpose: Run compilation and tests on GitHub-hosted Ubuntu.
 - name: Android SDK
   purpose: Project runtime or build tooling.
 data:
@@ -41,117 +45,44 @@ runtime:
 devices: []
 commands:
   setup:
-    not_applicable: Use the existing Fedora tooling.
-  build:
-    argv:
-    - bash
-    - ./gradlew
-    - :app:assembleFullRelease
+    not_applicable: Use the hosted SDK setup in tools/ci_android_sdk.sh.
+  # These read GitHub results only. Keep the integration checkout free of builds.
+  build: &actions
+    argv: [python3, -B, tools/github_checks.py]
     cwd: .
-  test_targeted:
-    argv:
-    - env
-    - JAVA_HOME=/usr/lib/jvm/java-25-openjdk
-    - bash
-    - ./gradlew
-    - --offline
-    - --no-daemon
-    - --console=plain
-    - :core-fs:test
-    - :fs-network:test
-    - -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk
-    cwd: .
-  test_full:
-    argv: &offline_full
-    - env
-    - JAVA_HOME=/usr/lib/jvm/java-25-openjdk
-    - bash
-    - ./gradlew
-    - --offline
-    - --no-daemon
-    - --console=plain
-    - :core-fs:test
-    - :fs-network:test
-    - :app:compileFullReleaseKotlin
-    - -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk
-    cwd: .
-  lint:
-    argv:
-    - git
-    - diff
-    - --check
-    cwd: .
+  test_targeted: *actions
+  test_full: *actions
+  lint: *actions
   deploy_install:
     not_applicable: Follow the project operations guide for device or session changes.
   smoke:
     not_applicable: Use the project guide for a live runtime check.
   verify:
-    fast:
-      argv:
-      - python3
-      - /home/daniele/projects/codex-roadmap/tools/project_capsule.py
-      - --repo
-      - .
-      - --megavault-db
-      - /home/daniele/.local/share/megavault/megavault.sqlite
-      - --mode
-      - FAST
-      cwd: .
-    full:
-      argv:
-      - python3
-      - /home/daniele/projects/codex-roadmap/tools/project_capsule.py
-      - --repo
-      - .
-      - --megavault-db
-      - /home/daniele/.local/share/megavault/megavault.sqlite
-      - --mode
-      - FULL
-      cwd: .
+    fast: *actions
+    full: *actions
 safety:
   invariants:
-  - Zero GitHub Actions. Run Git integration and validation on Fedora.
-  - Use Fedora OpenJDK 25 for the Gradle capsule tests.
+  - All verification runs on standard GitHub-hosted runners in the public fork.
+  - No local verification fallback, personal configuration, private signing or artifact upload.
   risky_operations:
   - Installing or signing a release affects a device or distribution.
   recovery:
   - Follow docs/engineering/build-and-release.md for rollback or release recovery.
 acceptance:
 - Manifest artifacts resolve to tracked sources.
-- Filesystem tests pass and the full release Kotlin sources compile offline against the resolved dependencies.
+- The host, tests and packages jobs succeed for this SHA with both unsigned release variants.
 references:
-  megavault: /home/daniele/.local/share/megavault/megavault.sqlite
+  megavault: Private local registry, never required in CI.
   c2: Historical only.
 freshness:
-  reviewed_commit: c702733f603684745339e62909e0c09810286653
+  reviewed_commit: 7df99e55cc3dcebafc0acbc07b7b57d99e230eab
   watch_paths: *id002
 artifacts:
   agents: AGENTS.md
   architecture: docs/engineering/architecture.md
   operations: docs/engineering/build-and-release.md
   data_model: core-fs/src/main/kotlin/com/twig/core/XFile.kt
-validation_hooks:
-- id: filesystem-contracts-and-app-compilation
-  argv: *offline_full
-  cwd: .
-  safe: true
+validation_hooks: []
 change_verification:
-- paths:
-  - project-capsule.yaml
-  - AGENTS.md
-  - '*.md'
-  - docs/engineering/*
-  commands:
-  - lint
-  - test_targeted
-- paths:
-  - gradle/*
-  - gradlew
-  - '*.gradle.kts'
-  - app/*
-  - media3-ffmpeg-decoder/*
-  - core-fs/*
-  - fs-network/*
-  commands:
-  - lint
-  - test_full
+- paths: ['**']
+  commands: [test_full]
