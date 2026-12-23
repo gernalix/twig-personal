@@ -99,8 +99,9 @@ in the task references below.
   participate in `Prefs.uiSignature`; include persistent configuration in backups.
   See [UI and settings](docs/engineering/ui-and-settings.md) for recreation behavior.
 - **Commits**: English Conventional Commits, `type: task name — summary`.
-- **Tests**: JVM tests live in the module's `test` source set. Run the checks appropriate
-  to the change; Android UI testing follows the machine-local working conventions.
+- JVM tests live in the module's `test` source set. Use the hosted Android emulator
+  for instrumentation. Add missing synthetic cases to the workflow before accepting
+  the change. Never use a local device as a substitute for CI.
 
 ### Language and user-facing text
 

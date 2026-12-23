@@ -529,6 +529,11 @@ UDP 探测让另一台 Twig 扫一下就能把它存成连接。
 
 ## 构建
 
+本分支的代码检查只在 [GitHub Actions](https://github.com/gernalix/twig-personal/actions/workflows/twig-verification.yml)
+的托管运行器上执行。推送到 `task/**` 分支后，在干净的工作区运行
+`python3 -B tools/github_checks.py` 读取当前提交的四项任务结果。
+以下打包选项仅供制作发行版时参考。请勿在本地编译或运行测试来替代检查。
+
 使用 JDK 21，以及 `app/build.gradle.kts` 中指定版本的 Android SDK/NDK。
 
 ```bash
@@ -562,16 +567,12 @@ full 和 libre 默认均不包含 NFS。在应用构建命令后加上 `-PwithNf
 默认情况下，release 只有在仓库根存在 `keystore.properties` 时才签名(内含 `storeFile` /
 `storePassword` / `keyAlias` / `keyPassword`)。没有它时产出的是**无签名包**
 `app-<flavor>-release-unsigned.apk`,**不会**回落到公开的 Android debug key。
-自己签,或者本地测试直接用 debug 包。也可在 `local.properties` 设置 `debugSign=true`，
+测试使用托管运行器上的临时证书。也可在 `local.properties` 设置 `debugSign=true`，
 或传入 `-PdebugSign=true`，显式用 debug key 签名 release；命令行参数优先。
 正式发布应使用项目自己的签名密钥。
 
-测试:
-
-```bash
-./gradlew :core-fs:test :fs-archive:test :fs-network:test :fs-restic:test :git-lite:test
-./gradlew :app:testFullReleaseUnitTest
-```
+GitHub Actions 会检查文件系统和 Git 模块、debug 和 release 单元测试、
+原生代码、浏览器功能以及两种无签名安装包。Media3 解码测试在一次性 Android 模拟器上运行。
 
 说明:build-tools 固定 36.1.0;默认构建 `arm64-v8a` 与 `x86_64`。启用 ABI 拆分时还会
 构建实验性的 `armeabi-v7a` APK。R8 开启,libsmb2 与 zstd 的 JNI 入口按名 keep。

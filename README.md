@@ -665,7 +665,7 @@ Twig can find it and save it as a connection.
 
 This fork uses [Twig verification](https://github.com/gernalix/twig-personal/actions/workflows/twig-verification.yml)
 for code checks on GitHub-hosted Ubuntu. Push a candidate branch under `task/`
-and read its three job results with `python3 -B tools/github_checks.py` at
+and read its four job results with `python3 -B tools/github_checks.py` at
 the same clean commit. It uses GitHub CLI for read-only access. A missing
 or unsuccessful job blocks integration. See [the workflow](AGENTS.md#build-and-verify).
 
@@ -707,13 +707,14 @@ always remain as a fallback; this option does not force the app's display langua
 By default, release builds are signed only if a `keystore.properties` file exists at the repo
 root (`storeFile` / `storePassword` / `keyAlias` / `keyPassword`). Without it the
 release tasks emit an **unsigned** APK — `app-<flavor>-release-unsigned.apk` —
-rather than falling back to the public Android debug key. Sign it yourself, or use
-a debug build for local testing. To explicitly sign a release build with the debug
+without falling back to the public Android debug key. The verification jobs
+use disposable development certificates for tests. To sign a release build with the debug
 key, set `debugSign=true` in `local.properties` or pass `-PdebugSign=true` (the
 command-line option takes precedence). Published builds should use your own release key.
 
-The hosted tests include the filesystem and Git modules, Robolectric,
-native code and browser fixtures. Full and Libre are built separately
+The hosted tests cover the filesystem and Git modules, debug and release
+Robolectric suites, native code and browser fixtures. A disposable Android 15
+emulator exercises the Media3 FFmpeg decoder with a synthetic AC-3 tone. Full and Libre are built separately
 from any private signing or installation step.
 
 Notes: build-tools are pinned to 36.1.0; only `arm64-v8a` and `x86_64` ABIs are

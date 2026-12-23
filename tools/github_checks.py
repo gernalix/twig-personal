@@ -10,7 +10,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "gernalix/twig-personal"
 JOBS = {
-    "twig-verification": ["host", "tests", "packages"],
+    "twig-verification": ["host", "tests", "packages", "decoder"],
 }
 
 

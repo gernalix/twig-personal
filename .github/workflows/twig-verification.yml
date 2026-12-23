@@ -45,7 +45,7 @@ jobs:
           test ! -e AGENTS.local.md
       - name: Test release and preview scripts with fixtures
         run: |
-          python3 -B tools/github_checks.py --help
+          python3 -B -m unittest discover -s tools -p test_github_checks.py
           python3 tools/test_release.py
           python3 tools/test_preview.py
       - name: Test native file operations
@@ -67,6 +67,7 @@ jobs:
           java-version: '21'
       - run: bash tools/ci_android_sdk.sh
       - name: Run filesystem, Git and Android unit tests
+        id: jvm
         run: |
           ./gradlew --no-daemon --console=plain --max-workers=2 --no-parallel \
             "-Dorg.gradle.jvmargs=-Xmx6200m -XX:ActiveProcessorCount=4 -Dfile.encoding=UTF-8" \
@@ -75,18 +76,11 @@ jobs:
             :fs-network:test :fs-restic:test :git-lite:test :fs-smb:testDebugUnitTest \
             :fs-nfs:testDebugUnitTest :app:testFullDebugUnitTest
       - name: Confirm test reports for every selected module
+        if: ${{ !cancelled() && (steps.jvm.outcome == 'success' || steps.jvm.outcome == 'failure') }}
         run: |
-          python3 -I - <<'PY'
-          from pathlib import Path
-          import xml.etree.ElementTree as ET
-          for module in "core-fs fs-local fs-archive fs-archive-rar fs-network fs-restic git-lite fs-smb fs-nfs app".split():
-              reports = Path(module, "build/test-results").glob("*/TEST-*.xml")
-              cases = [case for report in reports for case in ET.parse(report).iter("testcase")]
-              passed = sum(not any(c.find(key) is not None for key in ("failure", "error", "skipped")) for c in cases)
-              if not passed or any(c.find("failure") is not None or c.find("error") is not None for c in cases):
-                  raise SystemExit(f"{module}: no passing results or failed tests")
-              print(f"{module}: {passed} passed, {len(cases) - passed} skipped")
-          PY
+          python3 -I tools/ci_test_reports.py core-fs:test fs-local:test fs-archive:test \
+            fs-archive-rar:test fs-network:test fs-restic:test git-lite:test \
+            fs-smb:testDebugUnitTest fs-nfs:testDebugUnitTest app:testFullDebugUnitTest
       - name: Exercise generated website fixtures in headless Chrome
         run: |
           /usr/bin/python3 -Im pip --isolated --disable-pip-version-check install \
@@ -127,8 +121,51 @@ jobs:
             ./gradlew --no-daemon --console=plain --max-workers=2 --no-parallel \
             "-Dorg.gradle.jvmargs=-Xmx6200m -XX:ActiveProcessorCount=4 -Dfile.encoding=UTF-8" \
             -Pkotlin.compiler.execution.strategy=in-process \
-              :app:dependencies --configuration "${flavor}ReleaseRuntimeClasspath" > "$RUNNER_TEMP/$flavor.deps"
+            :app:dependencies --configuration "${flavor}ReleaseRuntimeClasspath" > "$RUNNER_TEMP/$flavor.deps"
             if grep -Fq FAILED "$RUNNER_TEMP/$flavor.deps"; then exit 1; fi
           done
           grep -Fq 'com.github.junrar:junrar:' "$RUNNER_TEMP/full.deps"
           if grep -Fq junrar "$RUNNER_TEMP/libre.deps"; then exit 1; fi
+      - name: Check the release test suite
+        id: release_suite
+        run: |
+          ./gradlew --no-daemon --console=plain --max-workers=2 --no-parallel \
+            "-Dorg.gradle.jvmargs=-Xmx6200m -XX:ActiveProcessorCount=4 -Dfile.encoding=UTF-8" \
+            -Pkotlin.compiler.execution.strategy=in-process :app:testFullReleaseUnitTest
+      - name: Confirm the release test reports
+        if: ${{ !cancelled() && (steps.release_suite.outcome == 'success' || steps.release_suite.outcome == 'failure') }}
+        run: python3 -I tools/ci_test_reports.py app:testFullReleaseUnitTest
+
+  decoder:
+    if: github.repository == 'gernalix/twig-personal' && github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: bash tools/ci_android_sdk.sh
+      - name: Assemble the isolated Media3 instrumentation package
+        run: |
+          ./gradlew --no-daemon --console=plain --max-workers=2 --no-parallel \
+            :media3-ffmpeg-decoder:assembleDebugAndroidTest
+      - name: Enable the hosted runner's emulator
+        run: |
+          test -c /dev/kvm
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          test -w /dev/kvm
+      - name: Decode the test tone on a disposable Android 15 emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          disable-animations: true
+          script: bash tools/ci_decoder.sh
