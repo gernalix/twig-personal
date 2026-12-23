@@ -663,6 +663,16 @@ Twig can find it and save it as a connection.
 
 ## Building
 
+This fork uses [Twig verification](https://github.com/gernalix/twig-personal/actions/workflows/twig-verification.yml)
+for code checks on GitHub-hosted Ubuntu. Push a candidate branch under `task/`
+and read its three job results with `python3 -B tools/github_checks.py` at
+the same clean commit. It uses GitHub CLI for read-only access. A missing
+or unsuccessful job blocks integration. See [the workflow](AGENTS.md#build-and-verify).
+
+The following commands describe packaging options for developers making
+their own distribution. Automated verification builds unsigned packages
+on the runner and uploads nothing.
+
 Use JDK 21 and the Android SDK/NDK versions pinned in `app/build.gradle.kts`.
 
 ```bash
@@ -702,12 +712,9 @@ a debug build for local testing. To explicitly sign a release build with the deb
 key, set `debugSign=true` in `local.properties` or pass `-PdebugSign=true` (the
 command-line option takes precedence). Published builds should use your own release key.
 
-Tests:
-
-```bash
-./gradlew :core-fs:test :fs-archive:test :fs-network:test :fs-restic:test :git-lite:test
-./gradlew :app:testFullReleaseUnitTest
-```
+The hosted tests include the filesystem and Git modules, Robolectric,
+native code and browser fixtures. Full and Libre are built separately
+from any private signing or installation step.
 
 Notes: build-tools are pinned to 36.1.0; only `arm64-v8a` and `x86_64` ABIs are
 built by default. The opt-in ABI split also builds experimental `armeabi-v7a` APKs.

@@ -8,6 +8,16 @@ All commands and code paths below are relative to the repository root.
 
 ## Build and verify
 
+All code checks for this fork run in [Twig verification](../../.github/workflows/twig-verification.yml).
+Use the [remote verification procedure](../../AGENTS.md#build-and-verify) even
+for targeted fixes. The hosted jobs test native code, release scripts and
+JVM modules, run Android and browser fixtures, inspect the RAR classpaths,
+and build both unsigned release variants. There is no local retry.
+
+The build commands below describe packaging for an explicitly authorized
+distribution. They do not form a pre-push checklist. Keep signing and
+installation private.
+
 ```bash
 # Build release (R8 + resource shrinking; build-tools pinned to 36.1.0)
 #    ★ There are flavors: full includes RAR and is the one you install; libre is the
@@ -72,7 +82,7 @@ uses `tools/verify-apk.py` before publishing. Stable releases use `tools/release
 - Use the checked-in Gradle wrapper. When updating it, verify both the wrapper
   JAR and the distribution against the [official checksums](https://gradle.org/release-checksums/).
   Keep `distributionSha256Sum` in sync with `distributionUrl` and test the new
-  distribution with `./gradlew --version` before running the offline checks.
+  distribution on the hosted runner. Update `.github/ci/gradle-wrapper.sha256` after review.
 - Update the Kotlin plugin in `gradle/libs.versions.toml` together with the
   Kotlin minimums in `gradle/dependency-constraints.txt` and
   `gradle/toolchain-constraints.json`. Check the resolved classpaths and

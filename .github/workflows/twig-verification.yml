@@ -1,0 +1,134 @@
+name: Twig verification
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 'task/**']
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: twig-verification-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+
+jobs:
+  host:
+    if: github.repository == 'gernalix/twig-personal' && github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Check committed changes and wrapper integrity
+        env:
+          BEFORE: ${{ github.event.before || github.event.pull_request.base.sha }}
+        run: |
+          sha256sum --strict --check .github/ci/gradle-wrapper.sha256
+          if [[ -n "$BEFORE" && ! "$BEFORE" =~ ^0+$ ]]; then
+            git diff --check "$BEFORE" HEAD
+          else
+            git show --check --format= HEAD
+          fi
+          test ! -e keystore.properties
+          test ! -e AGENTS.local.md
+      - name: Test release and preview scripts with fixtures
+        run: |
+          python3 -B tools/github_checks.py --help
+          python3 tools/test_release.py
+          python3 tools/test_preview.py
+      - name: Test native file operations
+        run: |
+          python3 tools/test_smb_rename.py
+          python3 tools/test_trash_moves.py
+
+  tests:
+    if: github.repository == 'gernalix/twig-personal' && github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: bash tools/ci_android_sdk.sh
+      - name: Run filesystem, Git and Android unit tests
+        run: |
+          ./gradlew --no-daemon --console=plain --max-workers=2 --no-parallel \
+            "-Dorg.gradle.jvmargs=-Xmx6200m -XX:ActiveProcessorCount=4 -Dfile.encoding=UTF-8" \
+            -Pkotlin.compiler.execution.strategy=in-process \
+            :core-fs:test :fs-local:test :fs-archive:test :fs-archive-rar:test \
+            :fs-network:test :fs-restic:test :git-lite:test :fs-smb:testDebugUnitTest \
+            :fs-nfs:testDebugUnitTest :app:testFullDebugUnitTest
+      - name: Confirm test reports for every selected module
+        run: |
+          python3 -I - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          for module in "core-fs fs-local fs-archive fs-archive-rar fs-network fs-restic git-lite fs-smb fs-nfs app".split():
+              reports = Path(module, "build/test-results").glob("*/TEST-*.xml")
+              cases = [case for report in reports for case in ET.parse(report).iter("testcase")]
+              passed = sum(not any(c.find(key) is not None for key in ("failure", "error", "skipped")) for c in cases)
+              if not passed or any(c.find("failure") is not None or c.find("error") is not None for c in cases):
+                  raise SystemExit(f"{module}: no passing results or failed tests")
+              print(f"{module}: {passed} passed, {len(cases) - passed} skipped")
+          PY
+      - name: Exercise generated website fixtures in headless Chrome
+        run: |
+          /usr/bin/python3 -Im pip --isolated --disable-pip-version-check install \
+            --target "$RUNNER_TEMP/browser-deps" --ignore-installed --only-binary=:all: \
+            --require-hashes --no-compile -r .github/ci/browser-py312.txt
+          export PYTHONPATH="$RUNNER_TEMP/browser-deps"
+          chrome="$(command -v google-chrome)"
+          for test in customization debug elements scroll; do
+            /usr/bin/python3 -s "tools/test_website_$test.py" --browser "$chrome"
+          done
+
+  packages:
+    if: github.repository == 'gernalix/twig-personal' && github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: bash tools/ci_android_sdk.sh
+      - name: Compile and shrink both variants without release keys
+        run: |
+          ./gradlew --no-daemon --console=plain --max-workers=2 --no-parallel \
+            "-Dorg.gradle.jvmargs=-Xmx6200m -XX:ActiveProcessorCount=4 -Dfile.encoding=UTF-8" \
+            -Pkotlin.compiler.execution.strategy=in-process \
+            :app:assembleFullRelease :app:assembleLibreRelease -PdebugSign=false
+      - name: Check packaged manifests and RAR separation
+        run: |
+          for flavor in full libre; do
+            apk="app/build/outputs/apk/$flavor/release/app-$flavor-release-unsigned.apk"
+            test -s "$apk"
+            "$ANDROID_HOME/build-tools/36.1.0/aapt" dump badging "$apk" > "$RUNNER_TEMP/$flavor.txt"
+            grep -q "^package: name=" "$RUNNER_TEMP/$flavor.txt"
+            ./gradlew --no-daemon --console=plain --max-workers=2 --no-parallel \
+            "-Dorg.gradle.jvmargs=-Xmx6200m -XX:ActiveProcessorCount=4 -Dfile.encoding=UTF-8" \
+            -Pkotlin.compiler.execution.strategy=in-process \
+              :app:dependencies --configuration "${flavor}ReleaseRuntimeClasspath" > "$RUNNER_TEMP/$flavor.deps"
+            if grep -Fq FAILED "$RUNNER_TEMP/$flavor.deps"; then exit 1; fi
+          done
+          grep -Fq 'com.github.junrar:junrar:' "$RUNNER_TEMP/full.deps"
+          if grep -Fq junrar "$RUNNER_TEMP/libre.deps"; then exit 1; fi

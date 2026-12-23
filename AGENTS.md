@@ -26,25 +26,29 @@ read it when present. Keep one shared guide rather than per-agent copies.
 
 ## Build and verify
 
-```bash
-# Full includes RAR; libre is the F-Droid flavor. Release uses R8/resource shrinking.
-./gradlew :app:assembleFullRelease
+Use [Twig verification](.github/workflows/twig-verification.yml) on standard
+GitHub-hosted runners for every code check. Push the reviewed candidate to
+a `task/**` branch. Reuse the run for that exact SHA. Do not start local
+Gradle, compilers, native tests, browser tests, emulators or offline checks,
+including as a fallback. This rule supersedes local test examples in the
+engineering guides and historical lessons.
 
-# Optional NFS build (excluded from both flavors by default)
-./gradlew :app:assembleFullRelease -PwithNfs=true
+Read the remote results with `python3 -B tools/github_checks.py` from the
+clean candidate. It reads the jobs via GitHub CLI and never dispatches work.
+Record workflow, commit, run URL and each job conclusion. Wait on a running
+job. For a missing run, use **Actions → Twig verification → Run workflow**
+on the exact candidate branch. A skipped, cancelled, failed or unavailable
+check blocks acceptance. Integrate the verified SHA by ordinary Git push
+with the existing writer. If the base changes, check the new candidate.
 
-# Always verify the actual APK version before installing
-"$ANDROID_HOME"/build-tools/36.1.0/aapt dump badging \
-  app/build/outputs/apk/full/release/app-full-release.apk | grep -E "versionName|versionCode"
-
-# Example JVM module tests; choose checks appropriate to the changed modules
-./gradlew :fs-network:test
-```
+Only an explicit release or device request can require private signing and
+physical installation. Keep keys, private inputs, signed APKs and test
+reports out of public jobs. Never publish from a verification job.
 
 - Never trust a pipeline's exit code alone: a failed build can leave the previous APK.
   Confirm `versionName` is the build just made before installing.
-- Test builds do not bump `versionCode` or `versionName`. Small UI iterations need
-  a compile/build check, such as `:app:compileFullReleaseKotlin`.
+- Test builds do not bump `versionCode` or `versionName`. Small UI iterations use
+  the hosted compiler checks for both flavors.
 - Default combined APKs contain `arm64-v8a` + `x86_64`; per-ABI releases also support
   `armeabi-v7a`. See the build reference for split options.
 - Keep the configured signing key. Release reads `keystore.properties`; without it
