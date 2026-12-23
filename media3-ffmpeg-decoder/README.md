@@ -1,7 +1,7 @@
 # Media3 FFmpeg decoder
 
-The Java and JNI wrapper sources are taken from AndroidX Media3 1.11.1,
-commit `8c6678b657ede1e7883fc164ef73ed483c7796c3`, under the Apache 2.0
+The Java and JNI wrapper sources are taken from AndroidX Media3 1.11.2,
+commit `c2ad13e8f34b72c4b4bf63bfa0af811e0f129e14`, under the Apache 2.0
 license. The four checked-in JNI libraries are built locally with NDK
 26.1.10909125 and FFmpeg commit `37c90f55d8b6c3948c79449b04755527b4ae1351`,
 using the audio decoder list from Jellyfin's `v1.9.0+1` build configuration.

@@ -14,7 +14,7 @@ android {
 
 dependencies {
     val media3Version = libs.versions.media3.get()
-    require(media3Version == "1.11.1") {
+    require(media3Version == "1.11.2") {
         "Rebuild the vendored FFmpeg decoder for Media3 $media3Version"
     }
     api("androidx.media3:media3-decoder:$media3Version")
