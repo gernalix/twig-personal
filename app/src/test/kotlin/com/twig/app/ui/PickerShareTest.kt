@@ -51,7 +51,7 @@ class PickerShareTest {
     private fun withPicker(multiple: Boolean = false, test: (org.robolectric.android.controller.ActivityController<PickerActivity>,
                                  XFile, CountDownLatch) -> Unit) {
         val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
-        shadowOf(app).grantPermissions("com.twig.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION", android.Manifest.permission.POST_NOTIFICATIONS)
+        shadowOf(app).grantPermissions("${app.packageName}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION", android.Manifest.permission.POST_NOTIFICATIONS)
         File(app.cacheDir, "share").deleteRecursively()
         val controller = Robolectric.buildActivity(PickerActivity::class.java,
             Intent(Intent.ACTION_GET_CONTENT).setType("*/*")).setup()

@@ -70,7 +70,7 @@ class ToolbarPlacementTest {
         app.getSharedPreferences("twig_prefs", 0).edit().clear().commit()
         Prefs.setRememberLocation(app, false)
         shadowOf(app).grantPermissions(Manifest.permission.READ_EXTERNAL_STORAGE,
-            Manifest.permission.WRITE_EXTERNAL_STORAGE, "com.twig.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
+            Manifest.permission.WRITE_EXTERNAL_STORAGE, "${app.packageName}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
     }
 
     private fun layout(root: View) {

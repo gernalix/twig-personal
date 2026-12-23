@@ -32,7 +32,7 @@ class ShareIconTest {
             "_instance", null)
         Prefs.setRememberLocation(app, false)
         shadowOf(app).grantPermissions(Manifest.permission.READ_EXTERNAL_STORAGE,
-            Manifest.permission.WRITE_EXTERNAL_STORAGE, "com.twig.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
+            Manifest.permission.WRITE_EXTERNAL_STORAGE, "${app.packageName}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
         val first = Robolectric.buildActivity(MainActivity::class.java).setup()
         val second = Robolectric.buildActivity(MainActivity::class.java).setup()
         val port = ServerSocket(0).use { it.localPort }

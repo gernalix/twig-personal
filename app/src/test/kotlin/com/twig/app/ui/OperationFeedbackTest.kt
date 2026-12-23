@@ -336,7 +336,7 @@ class OperationFeedbackTest {
     fun `main file view consumes hidden-dialog completion immediately without a second toast`() {
         host.pause(); paused = true
         shadowOf(app).grantPermissions(android.Manifest.permission.READ_EXTERNAL_STORAGE,
-            android.Manifest.permission.WRITE_EXTERNAL_STORAGE, "com.twig.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
+            android.Manifest.permission.WRITE_EXTERNAL_STORAGE, "${app.packageName}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
         Prefs.setRememberLocation(app, false)
         val main = Robolectric.buildActivity(MainActivity::class.java)
         try {

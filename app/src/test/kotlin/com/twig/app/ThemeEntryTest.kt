@@ -39,7 +39,7 @@ class ThemeEntryTest {
 
     @Before fun setup() {
         org.robolectric.shadows.ShadowBuild.setFingerprint("twig-theme-test-device")
-        shadowOf(app).grantPermissions("com.twig.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
+        shadowOf(app).grantPermissions("${app.packageName}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
         // As on a cold start, load a saved OLED choice before constructing any Activity.
         app.unregisterActivityLifecycleCallbacks(AppTheme)
         app.getSharedPreferences("twig_prefs", 0).edit().putInt("theme_mode", AppTheme.MODE_OLED).commit()

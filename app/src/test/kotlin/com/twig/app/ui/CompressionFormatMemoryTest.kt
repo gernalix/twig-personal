@@ -30,7 +30,7 @@ class CompressionFormatMemoryTest {
         val app = ApplicationProvider.getApplicationContext<Application>()
         app.getSharedPreferences("twig_prefs", 0).edit().clear().commit()
         shadowOf(app).grantPermissions(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE,
-            "com.twig.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
+            "${app.packageName}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
         Prefs.setRememberLocation(app, false)
         val folder = File(app.cacheDir, "compress-format-test").apply { mkdirs() }
         val source = File(folder, "report.txt").apply { writeText("content") }

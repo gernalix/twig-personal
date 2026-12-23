@@ -46,7 +46,7 @@ class ShareTransfersTest {
         Transfers.attach(null)
         while (Transfers.hasPendingShare()) Transfers.consumeShare()?.preparedShare?.release()
         val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
-        shadowOf(app).grantPermissions("com.twig.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION", android.Manifest.permission.POST_NOTIFICATIONS)
+        shadowOf(app).grantPermissions("${app.packageName}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION", android.Manifest.permission.POST_NOTIFICATIONS)
         File(app.cacheDir, "share").deleteRecursively()
         val controller = Robolectric.buildActivity(SettingsActivity::class.java).setup()
         val activity = controller.get()
