@@ -22,6 +22,7 @@ architecture:
   - gradle/dependency-constraints.txt
   - gradle/toolchain-constraints.json
   - app
+  - media3-ffmpeg-decoder
   - core-fs
   - fs-network
   - docs/engineering
@@ -48,9 +49,7 @@ commands:
     - :app:assembleFullRelease
     cwd: .
   test_targeted:
-    argv: &id001
-    - env
-    - JAVA_HOME=/usr/lib/jvm/java-25-openjdk
+    argv:
     - env
     - JAVA_HOME=/usr/lib/jvm/java-25-openjdk
     - bash
@@ -61,10 +60,20 @@ commands:
     - :core-fs:test
     - :fs-network:test
     - -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk
-    - -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk
     cwd: .
   test_full:
-    argv: *id001
+    argv: &offline_full
+    - env
+    - JAVA_HOME=/usr/lib/jvm/java-25-openjdk
+    - bash
+    - ./gradlew
+    - --offline
+    - --no-daemon
+    - --console=plain
+    - :core-fs:test
+    - :fs-network:test
+    - :app:compileFullReleaseKotlin
+    - -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk
     cwd: .
   lint:
     argv:
@@ -109,12 +118,12 @@ safety:
   - Follow docs/engineering/build-and-release.md for rollback or release recovery.
 acceptance:
 - Manifest artifacts resolve to tracked sources.
-- Existing Fedora checks for the declared scope pass.
+- Filesystem tests pass and the full release Kotlin sources compile offline against the resolved dependencies.
 references:
   megavault: /home/daniele/.local/share/megavault/megavault.sqlite
   c2: Historical only.
 freshness:
-  reviewed_commit: a93edf94ed80e2a93d0c392cd882142a52bcaceb
+  reviewed_commit: c702733f603684745339e62909e0c09810286653
   watch_paths: *id002
 artifacts:
   agents: AGENTS.md
@@ -122,21 +131,8 @@ artifacts:
   operations: docs/engineering/build-and-release.md
   data_model: core-fs/src/main/kotlin/com/twig/core/XFile.kt
 validation_hooks:
-- id: filesystem-contract-tests
-  argv:
-  - env
-  - JAVA_HOME=/usr/lib/jvm/java-25-openjdk
-  - env
-  - JAVA_HOME=/usr/lib/jvm/java-25-openjdk
-  - bash
-  - ./gradlew
-  - --offline
-  - --no-daemon
-  - --console=plain
-  - :core-fs:test
-  - :fs-network:test
-  - -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk
-  - -Dorg.gradle.java.home=/usr/lib/jvm/java-25-openjdk
+- id: filesystem-contracts-and-app-compilation
+  argv: *offline_full
   cwd: .
   safe: true
 change_verification:
@@ -152,6 +148,8 @@ change_verification:
   - gradle/*
   - gradlew
   - '*.gradle.kts'
+  - app/*
+  - media3-ffmpeg-decoder/*
   - core-fs/*
   - fs-network/*
   commands:
