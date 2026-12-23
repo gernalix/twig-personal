@@ -664,8 +664,8 @@ Twig can find it and save it as a connection.
 ## Building
 
 This fork uses [Twig verification](https://github.com/gernalix/twig-personal/actions/workflows/twig-verification.yml)
-for code checks on GitHub-hosted Ubuntu. Push a candidate branch under `task/`
-and read its four job results with `python3 -B tools/github_checks.py` at
+and [Public dependency graph](.github/workflows/dependency-graph.yml) on GitHub-hosted Ubuntu. Push a candidate branch under `task/`
+and read all six job results with `python3 -B tools/github_checks.py` at
 the same clean commit. It uses GitHub CLI for read-only access. A missing
 or unsuccessful job blocks integration. See [the workflow](AGENTS.md#build-and-verify).
 

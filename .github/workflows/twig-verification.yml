@@ -169,3 +169,30 @@ jobs:
           ram-size: 4096M
           disable-animations: true
           script: bash tools/ci_decoder.sh
+
+  compatibility:
+    if: github.repository == 'gernalix/twig-personal' && github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: bash tools/ci_android_sdk.sh
+      - name: Check both debug variants and the SMB, NFS and Zstandard binaries
+        run: |
+          ./gradlew --no-daemon --console=plain --max-workers=2 --no-parallel \
+            "-Dorg.gradle.jvmargs=-Xmx6200m -XX:ActiveProcessorCount=4 -Dfile.encoding=UTF-8" \
+            -Pkotlin.compiler.execution.strategy=in-process -PwithNfs=true \
+            :fs-smb:assembleDebug :fs-nfs:assembleDebug :fs-zstd:assembleDebug \
+            :app:checkFullDebugAarMetadata :app:processFullDebugResources \
+            :app:compileFullDebugKotlin :app:checkFullDebugDuplicateClasses \
+            :app:checkLibreDebugAarMetadata :app:processLibreDebugResources \
+            :app:compileLibreDebugKotlin :app:checkLibreDebugDuplicateClasses \
+            :app:assembleFullDebug :app:assembleLibreDebug \
+            :app:testLibreDebugUnitTest --tests com.termux.view.TermSelectionTest
+          python3 -I tools/ci_test_reports.py app:testLibreDebugUnitTest

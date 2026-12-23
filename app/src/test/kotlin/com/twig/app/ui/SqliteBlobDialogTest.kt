@@ -82,7 +82,8 @@ class SqliteBlobDialogTest {
             fun text() = list.findViewHolderForAdapterPosition(0)?.itemView
                 ?.findViewById<android.widget.TextView>(R.id.hex)?.text?.toString().orEmpty()
             for (attempt in 0 until 200) {
-                shadowOf(Looper.getMainLooper()).idle()
+                // Advance a frame so the posted RecyclerView rebind runs after the IO read.
+                shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(32))
                 list.layout(0, 0, 480, 300)
                 if (text().startsWith("00 01")) break
                 Thread.sleep(5)

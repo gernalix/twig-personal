@@ -26,7 +26,8 @@ read it when present. Keep one shared guide rather than per-agent copies.
 
 ## Build and verify
 
-Use [Twig verification](.github/workflows/twig-verification.yml) on standard
+Use [Twig verification](.github/workflows/twig-verification.yml) and the
+[dependency graph](.github/workflows/dependency-graph.yml) on standard
 GitHub-hosted runners for every code check. Push the reviewed candidate to
 a `task/**` branch. Reuse the run for that exact SHA. Do not start local
 Gradle, compilers, native tests, browser tests, emulators or offline checks,
@@ -36,10 +37,14 @@ engineering guides and historical lessons.
 Read the remote results with `python3 -B tools/github_checks.py` from the
 clean candidate. It reads the jobs via GitHub CLI and never dispatches work.
 Record workflow, commit, run URL and each job conclusion. Wait on a running
-job. For a missing run, use **Actions → Twig verification → Run workflow**
+job. For a missing run, use **Run workflow** in the missing workflow
 on the exact candidate branch. A skipped, cancelled, failed or unavailable
 check blocks acceptance. Integrate the verified SHA by ordinary Git push
 with the existing writer. If the base changes, check the new candidate.
+
+Dependency checks from the updater also use these workflows. Only public
+Maven constraints may be proposed. A trial is scoped to its commit and input
+digest. It never replaces a successful run on the committed files.
 
 Only an explicit release or device request can require private signing and
 physical installation. Keep keys, private inputs, signed APKs and test

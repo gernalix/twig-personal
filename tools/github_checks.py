@@ -10,7 +10,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "gernalix/twig-personal"
 JOBS = {
-    "twig-verification": ["host", "tests", "packages", "decoder"],
+    "twig-verification": ["host", "tests", "packages", "decoder", "compatibility"],
+    "dependency-graph": ["graph"],
 }
 
 
@@ -36,6 +37,10 @@ def verify(required):
                 or (run.get("head_repository") or {}).get("full_name") != REPO):
             continue
         path = run["path"]
+        # A proposed dependency set is distinct from the committed sources.
+        if (path == ".github/workflows/dependency-graph.yml" and run["event"] == "workflow_dispatch"
+                and run.get("display_title") != "Dependency graph baseline"):
+            continue
         if path not in latest or run["id"] > latest[path]["id"]:
             latest[path] = run
     ok = True

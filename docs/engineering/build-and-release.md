@@ -8,11 +8,12 @@ All commands and code paths below are relative to the repository root.
 
 ## Build and verify
 
-All code checks for this fork run in [Twig verification](../../.github/workflows/twig-verification.yml).
+Use [Twig verification](../../.github/workflows/twig-verification.yml) and the
+[dependency graph](../../.github/workflows/dependency-graph.yml).
 Use the [remote verification procedure](../../AGENTS.md#build-and-verify) even
 for targeted fixes. The hosted jobs test native code, release scripts and
 JVM modules, run browser fixtures and the Media3 decoder test on Android 15,
-inspect the RAR classpaths,
+check Full and Libre debug builds, native libraries and RAR classpaths,
 and build both unsigned release variants. There is no local retry.
 
 The build commands below describe packaging for an explicitly authorized

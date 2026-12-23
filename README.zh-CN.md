@@ -531,7 +531,7 @@ UDP 探测让另一台 Twig 扫一下就能把它存成连接。
 
 本分支的代码检查只在 [GitHub Actions](https://github.com/gernalix/twig-personal/actions/workflows/twig-verification.yml)
 的托管运行器上执行。推送到 `task/**` 分支后，在干净的工作区运行
-`python3 -B tools/github_checks.py` 读取当前提交的四项任务结果。
+`python3 -B tools/github_checks.py` 读取当前提交的六项任务结果（包括依赖图）。
 以下打包选项仅供制作发行版时参考。请勿在本地编译或运行测试来替代检查。
 
 使用 JDK 21，以及 `app/build.gradle.kts` 中指定版本的 Android SDK/NDK。
