@@ -145,12 +145,6 @@ struct sockaddr_storage {
 #endif
 
 
-struct rpc_fragment {
-	struct rpc_fragment *next;
-	uint32_t size;
-	char *data;
-};
-
 #define RPC_CONTEXT_MAGIC 0xc6e46435
 #define RPC_PARAM_UNDEFINED -1
 
@@ -371,6 +365,11 @@ struct rpc_context {
 	 * wakes on rpc->poll_timeout, so -1 costs latency, never correctness.
 	 */
 	int evfd;
+#ifdef HAVE_MULTITHREADING
+	/* Set by rpc_call_from_service(), protected by rpc_mutex */
+	rpc_cb service_cb;
+	void *service_data;
+#endif /* HAVE_MULTITHREADING */
 	int is_connected;
 	int is_nonblocking;
 
@@ -501,6 +500,8 @@ struct rpc_context {
 	uint32_t nfs4_slot_hint;
 	/* Most operations the server takes in one COMPOUND on this session. */
 	uint32_t nfs4_max_ops;
+	/* Largest reply the server keeps to answer a retransmission with. */
+	uint32_t nfs4_max_cached;
 	/* When the session next needs a SEQUENCE to keep its lease alive. */
 	uint64_t nfs4_renew_due;
 	int nfs4_session_valid;
@@ -572,9 +573,10 @@ struct rpc_context {
 	int port;
 
 	/* fragment reassembly */
-	struct rpc_fragment *fragments;
+	char *fragments;
+	uint32_t fragments_alloc;
 	/*
-	 * Bytes queued in fragments[] for the record being reassembled. A
+	 * Bytes stored in fragments[] for the record being reassembled. A
 	 * record may be split into any number of fragments, so the per
 	 * fragment limit alone leaves the total unbounded; this is what the
 	 * whole record is checked against.
@@ -847,6 +849,8 @@ rpc_cb cb;
         uint32_t nfs4_needs_slot:1;
         uint32_t nfs4_slot_held:1;
         uint32_t nfs4_slot_sent:1;
+        /* Ask the server to keep the reply, see nfs4_want_cached_reply(). */
+        uint32_t nfs4_cachethis:1;
         uint32_t nfs4_slot;
         uint32_t nfs4_seq_pos;
         /* Only ordinary, replay-safe COMPOUND prefixes are eligible. */
@@ -949,6 +953,10 @@ int rpc_queue_pdu2(struct rpc_context *rpc, struct rpc_pdu *pdu, int prio);
  * have had anyway.
  */
 void rpc_wakeup_service_thread(struct rpc_context *rpc);
+#ifdef HAVE_MULTITHREADING
+int rpc_call_from_service(struct rpc_context *rpc, rpc_cb cb,
+                          void *private_data);
+#endif /* HAVE_MULTITHREADING */
 int rpc_process_pdu(struct rpc_context *rpc, char *buf, int size);
 struct rpc_pdu *rpc_find_pdu(struct rpc_context *rpc, uint32_t xid);
 struct rpc_pdu *rpc_find_pdu_keep_broadcast(struct rpc_context *rpc,
@@ -1144,6 +1152,7 @@ struct nfs_context_internal {
        int nfsport;
        int mountport;
        int raw_mount_path;
+       int unmounted; /* v4: connected, but the next mount has to reconnect */
        uint32_t readdir_dircount;
        uint32_t readdir_maxcount;
 
@@ -1153,9 +1162,9 @@ struct nfs_context_internal {
        uint64_t clientid;
        verifier4 setclientid_confirm;
        uint32_t open_counter;
-       int has_lock_owner;
 #ifdef HAVE_MULTITHREADING
        libnfs_thread_t service_thread;
+       volatile int service_thread_stop;
        libnfs_mutex_t nfs_mutex;
        libnfs_mutex_t nfs4_open_counter_mutex;
        libnfs_sem_t nfs4_open_call_sem;
@@ -1288,6 +1297,7 @@ struct nfsfh {
         /* locking */
         uint32_t open_seqid;
         uint32_t lock_seqid;
+        int has_lock_owner;
         struct stateid lock_stateid;
 };
 
@@ -1389,6 +1399,7 @@ int nfs3_symlink_async(struct nfs_context *nfs, const char *oldpath,
                        const char *newpath, nfs_cb cb, void *private_data);
 int nfs3_truncate_async(struct nfs_context *nfs, const char *path,
                         uint64_t length, nfs_cb cb, void *private_data);
+void nfs_free_nested_mounts(struct nfs_context *nfs);
 int nfs3_umount_async(struct nfs_context *nfs, nfs_cb cb, void *private_data);
 int nfs3_unlink_async(struct nfs_context *nfs, const char *path, nfs_cb cb,
                       void *private_data);

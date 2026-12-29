@@ -949,7 +949,7 @@ nfs4_set_verifier(struct nfs_context *nfs, const char *verifier)
 }
 
 void
-nfs_destroy_context(struct nfs_context *nfs)
+nfs_free_nested_mounts(struct nfs_context *nfs)
 {
 	while (nfs->nfsi->nested_mounts) {
 		struct nested_mounts *mnt = nfs->nfsi->nested_mounts;
@@ -959,6 +959,12 @@ nfs_destroy_context(struct nfs_context *nfs)
 		free(mnt->fh.val);
                 free(mnt);
 	}
+}
+
+void
+nfs_destroy_context(struct nfs_context *nfs)
+{
+	nfs_free_nested_mounts(nfs);
 
 	rpc_destroy_context(nfs->rpc);
 	nfs->rpc = NULL;
@@ -1175,7 +1181,8 @@ rpc_connect_program_5_cb(struct rpc_context *rpc, int status,
                 if (rpc_null_task_gss(rpc, data->program, data->version,
                                   &gia,
                                   rpc_connect_program_6_cb, data) == NULL) {
-                        data->cb(rpc, RPC_STATUS_ERROR, command_data, data->private_data);
+                        data->cb(rpc, RPC_STATUS_ERROR, rpc_get_error(rpc),
+                                 data->private_data);
                         free_rpc_cb_data(data);
                         return;
                 }
@@ -1218,7 +1225,8 @@ rpc_connect_program_4_cb(struct rpc_context *rpc, int status,
 
 		if (rpc_null_task_authtls(rpc, data->version,
 					  rpc_connect_program_5_cb, data) == NULL) {
-			data->cb(rpc, RPC_STATUS_ERROR, command_data, data->private_data);
+			data->cb(rpc, RPC_STATUS_ERROR, rpc_get_error(rpc),
+				 data->private_data);
 			free_rpc_cb_data(data);
 			return;
 		}
@@ -1226,7 +1234,8 @@ rpc_connect_program_4_cb(struct rpc_context *rpc, int status,
 #endif
         if (rpc_null_task(rpc, data->program, data->version,
                           rpc_connect_program_5_cb, data) == NULL) {
-                data->cb(rpc, RPC_STATUS_ERROR, command_data, data->private_data);
+                data->cb(rpc, RPC_STATUS_ERROR, rpc_get_error(rpc),
+                         data->private_data);
                 free_rpc_cb_data(data);
                 return;
         }
@@ -1294,7 +1303,7 @@ rpc_connect_program_3_cb(struct rpc_context *rpc, int status,
         rpc->version = data->version;
 
         if (rpc_connect_port_internal(rpc, rpc_port, data)) {
-		data->cb(rpc, RPC_STATUS_ERROR, command_data,
+		data->cb(rpc, RPC_STATUS_ERROR, rpc_get_error(rpc),
                          data->private_data);
 		free_rpc_cb_data(data);
                 return;
@@ -1322,7 +1331,8 @@ rpc_connect_program_2_cb(struct rpc_context *rpc, int status,
                                            IPPROTO_TCP,
                                            rpc_connect_program_3_cb,
                                            private_data) == NULL) {
-			data->cb(rpc, RPC_STATUS_ERROR, command_data, data->private_data);
+			data->cb(rpc, RPC_STATUS_ERROR, rpc_get_error(rpc),
+				 data->private_data);
 			free_rpc_cb_data(data);
 			return;
 		}
@@ -1336,7 +1346,8 @@ rpc_connect_program_2_cb(struct rpc_context *rpc, int status,
 		if (rpc_pmap3_getaddr_task(rpc, &map,
                                            rpc_connect_program_3_cb,
                                            private_data) == NULL) {
-			data->cb(rpc, RPC_STATUS_ERROR, command_data, data->private_data);
+			data->cb(rpc, RPC_STATUS_ERROR, rpc_get_error(rpc),
+				 data->private_data);
 			free_rpc_cb_data(data);
 			return;
 		}
@@ -1365,7 +1376,8 @@ rpc_connect_program_1_cb(struct rpc_context *rpc, int status,
 	case AF_INET:
 		if (rpc_pmap2_null_task(rpc, rpc_connect_program_2_cb,
                                          data) == NULL) {
-			data->cb(rpc, RPC_STATUS_ERROR, command_data, data->private_data);
+			data->cb(rpc, RPC_STATUS_ERROR, rpc_get_error(rpc),
+				 data->private_data);
 			free_rpc_cb_data(data);
 			return;
 		}
@@ -1373,7 +1385,8 @@ rpc_connect_program_1_cb(struct rpc_context *rpc, int status,
 	case AF_INET6:
 		if (rpc_pmap3_null_task(rpc, rpc_connect_program_2_cb,
                                         data) == NULL) {
-			data->cb(rpc, RPC_STATUS_ERROR, command_data, data->private_data);
+			data->cb(rpc, RPC_STATUS_ERROR, rpc_get_error(rpc),
+				 data->private_data);
 			free_rpc_cb_data(data);
 			return;
 		}
@@ -1488,6 +1501,11 @@ int
 _nfs_mount_async(struct nfs_context *nfs, const char *server,
                 const char *export, nfs_cb cb, void *private_data)
 {
+        if (nfs->nfsi->unmounted) {
+                nfs->nfsi->unmounted = 0;
+                rpc_disconnect(nfs->rpc, "umount");
+        }
+
 	switch (nfs->nfsi->version) {
         case NFS_V3:
                 return nfs3_mount_async(nfs, server, export, cb, private_data);
@@ -1526,10 +1544,12 @@ nfs_umount_async(struct nfs_context *nfs, nfs_cb cb, void *private_data)
                  * server side state that lives on until the lease expires
                  * unless it is released, so give it back here.
                  */
+                nfs->nfsi->unmounted = 1;
                 return nfs42_umount_async(nfs, cb, private_data);
 #endif
         case NFS_V4:
                 /* umount is a no-op in v4 */
+                nfs->nfsi->unmounted = 1;
                 rpc_nfs40_stop_renew(nfs->rpc);
                 (*cb)(0, nfs, NULL, private_data);
                 return 0;
@@ -1598,100 +1618,55 @@ nomem:
 int
 nfs_normalize_path(struct nfs_context *nfs, char *path)
 {
-	char *str;
-	size_t len;
+	char *in = path, *out = path;
 
-	/* // -> / */
-	while ((str = strstr(path, "//"))) {
-		while(*str) {
-			*str = *(str + 1);
-			str++;
-		}
-	}
-
-	/* /./ -> / */
-	while ((str = strstr(path, "/./"))) {
-		while(*(str + 1)) {
-			*str = *(str + 2);
-			str++;
-		}
-	}
-
-	/* ^/../ -> error */
-	if (!strncmp(path, "/../", 4)) {
-		nfs_set_error(nfs,
-			"Absolute path starts with '/../' "
-			"during normalization");
-		return -1;
-	}
-
-	/* ^[^/] -> error */
 	if (path[0] != '/') {
 		nfs_set_error(nfs,
 			"Absolute path does not start with '/'");
 		return -1;
 	}
 
-	/* /string/../ -> / */
-	while ((str = strstr(path, "/../"))) {
-		char *tmp;
+	/*
+	 * One pass over the components: the path can come from the target of
+	 * a symlink, so the server chooses how long it is. What is kept never
+	 * gets ahead of what is read.
+	 */
+	while (*in) {
+		size_t len;
 
-		if (!strncmp(path, "/../", 4)) {
-			nfs_set_error(nfs,
-				"Absolute path starts with '/../' "
-				"during normalization");
-			return -1;
+		while (*in == '/') {
+			in++;
 		}
-
-		tmp = str - 1;
-		while (*tmp != '/') {
-			tmp--;
+		len = strcspn(in, "/");
+		if (len == 0) {
+			/* "/" and "/string/../" keep their slash */
+			if (out == path) {
+				*out++ = '/';
+			}
+			break;
 		}
-		str += 3;
-		while((*(tmp++) = *(str++)) != '\0')
-			;
-	}
-
-	/* /$ -> \0 */
-	len = strlen(path);
-	if (len > 1) {
-		if (path[len - 1] == '/') {
-			path[len - 1] = '\0';
-			len--;
+		if (len == 1 && in[0] == '.') {
+			in++;
+			continue;
 		}
-	}
-	if (path[0] == '\0') {
-		nfs_set_error(nfs,
-			"Absolute path became '' "
-			"during normalization");
-		return -1;
-	}
-
-	/* /.$ -> \0 */
-	if (len >= 2) {
-		if (!strcmp(&path[len - 2], "/.")) {
-			path[len - 2] = '\0';
-			len -= 2;
-		}
-	}
-
-	/* ^/..$ -> error */
-	if (!strcmp(path, "/..")) {
-		nfs_set_error(nfs,
-			"Absolute path is '/..' "
-			"during normalization");
-		return -1;
-	}
-
-	/* /string/..$ -> / */
-	if (len >= 3) {
-		if (!strcmp(&path[len - 3], "/..")) {
-			char *tmp = &path[len - 3];
-			while (*--tmp != '/')
+		if (len == 2 && in[0] == '.' && in[1] == '.') {
+			if (out == path) {
+				nfs_set_error(nfs,
+					"Absolute path goes above '/' "
+					"during normalization");
+				return -1;
+			}
+			while (*--out != '/')
 				;
-			*tmp = '\0';
+			in += 2;
+			continue;
 		}
+		*out++ = '/';
+		memmove(out, in, len);
+		out += len;
+		in += len;
 	}
+	*out = '\0';
 
 	return 0;
 }
@@ -3406,7 +3381,8 @@ mount_export_4_cb(struct rpc_context *rpc, int status, void *command_data,
 	}
 
 	if (rpc_mount3_export_task(rpc, mount_export_5_cb, data) == NULL) {
-		data->cb(rpc, -ENOMEM, command_data, data->private_data);
+		data->cb(rpc, -ENOMEM, rpc_get_error(rpc),
+			 data->private_data);
 		free_mount_cb_data(data);
 		return;
 	}

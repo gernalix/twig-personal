@@ -202,6 +202,9 @@ struct nfs4_cb_data {
         /* Used to track open_owner during open() */
         uint32_t open_owner;
 
+        /* The LOCK is sequenced by the open owner, see nfs4_op_lock() */
+        int new_lock_owner;
+
         /* internal callback */
         rpc_cb continue_cb;
 
@@ -445,6 +448,7 @@ static int
 nfs4_find_op(struct nfs_context *nfs, struct nfs4_cb_data *data,
              COMPOUND4res *res, int op, const char *op_name)
 {
+        nfsstat4 op_status;
         int i;
 
         for (i = 0; i < (int)res->resarray.resarray_len; i++) {
@@ -455,6 +459,23 @@ nfs4_find_op(struct nfs_context *nfs, struct nfs4_cb_data *data,
         if (i == res->resarray.resarray_len) {
                 nfs_set_error(nfs, "No %s result.", op_name);
                 data->cb(-EINVAL, nfs, nfs_get_error(nfs), data->private_data);
+                free_nfs4_cb_data(data);
+                return -1;
+        }
+
+        /*
+         * A server can send NFS4_OK for the COMPOUND and still put an error
+         * in this result, and then the union does not hold the resok4 that
+         * the callers read. Every result starts with its nfsstat4, so any
+         * member of the union will do to look at it.
+         */
+        op_status = res->resarray.resarray_val[i].nfs_resop4_u.opaccess.status;
+        if (op_status != NFS4_OK) {
+                nfs_set_error(nfs, "NFS4: %s failed with %s(%d)", op_name,
+                              nfsstat4_to_str(op_status),
+                              nfsstat4_to_errno(op_status));
+                data->cb(nfsstat4_to_errno(op_status), nfs,
+                         nfs_get_error(nfs), data->private_data);
                 free_nfs4_cb_data(data);
                 return -1;
         }
@@ -1192,10 +1213,21 @@ nfs4_op_putfh(struct nfs_context *nfs, nfs_argop4 *op, struct nfsfh *nfsfh)
         return 1;
 }
 
+/* Every file handle is a lock owner, named like the open owner of its OPEN. */
+static void
+nfs4_set_lock_owner(struct nfs_context *nfs, lock_owner4 *owner,
+                    struct nfsfh *fh)
+{
+        owner->clientid = nfs->nfsi->clientid;
+        owner->owner.owner_len = sizeof(fh->open_owner);
+        owner->owner.owner_val = (char *)&fh->open_owner;
+}
+
 static int
-nfs4_op_lock(struct nfs_context *nfs, nfs_argop4 *op, struct nfsfh *fh,
-             nfs_opnum4 cmd, nfs_lock_type4 locktype,
-             int reclaim, uint64_t offset, length4 length)
+nfs4_op_lock(struct nfs_context *nfs, struct nfs4_cb_data *data,
+             nfs_argop4 *op, struct nfsfh *fh, nfs_opnum4 cmd,
+             nfs_lock_type4 locktype, int reclaim, uint64_t offset,
+             length4 length)
 {
         LOCK4args *largs;
         op[0].argop = cmd;
@@ -1206,7 +1238,7 @@ nfs4_op_lock(struct nfs_context *nfs, nfs_argop4 *op, struct nfsfh *fh,
         largs->offset   = offset;
         largs->length   = length;
 
-        if (nfs->nfsi->has_lock_owner) {
+        if (fh->has_lock_owner) {
                 largs->locker.new_lock_owner = 0;
                 largs->locker.locker4_u.lock_owner.lock_stateid.seqid =
                         fh->lock_stateid.seqid;
@@ -1216,18 +1248,15 @@ nfs4_op_lock(struct nfs_context *nfs, nfs_argop4 *op, struct nfsfh *fh,
                         fh->lock_seqid;
         } else {
                 largs->locker.new_lock_owner = 1;
+                data->new_lock_owner = 1;
                 largs->locker.locker4_u.open_owner.open_seqid =
                         fh->open_seqid;
                 largs->locker.locker4_u.open_owner.open_stateid.seqid =
                         fh->stateid.seqid;
                 memcpy(largs->locker.locker4_u.open_owner.open_stateid.other,
                        fh->stateid.other, 12);
-                largs->locker.locker4_u.open_owner.lock_owner.clientid =
-                        nfs->nfsi->clientid;
-                largs->locker.locker4_u.open_owner.lock_owner.owner.owner_len =
-                        strlen(nfs->nfsi->client_name);
-                largs->locker.locker4_u.open_owner.lock_owner.owner.owner_val =
-                        nfs->nfsi->client_name;
+                nfs4_set_lock_owner(nfs,
+                        &largs->locker.locker4_u.open_owner.lock_owner, fh);
                 largs->locker.locker4_u.open_owner.lock_seqid =
                         fh->lock_seqid;
         }
@@ -1269,9 +1298,7 @@ nfs4_op_lockt(struct nfs_context *nfs, nfs_argop4 *op, struct nfsfh *fh,
         ltargs->offset   = offset;
         ltargs->length   = length;
 
-        ltargs->owner.clientid = nfs->nfsi->clientid;
-        ltargs->owner.owner.owner_len = strlen(nfs->nfsi->client_name);
-        ltargs->owner.owner.owner_val = nfs->nfsi->client_name;
+        nfs4_set_lock_owner(nfs, &ltargs->owner, fh);
 
         return 1;
 }
@@ -1421,7 +1448,10 @@ nfs42_op_create_session(struct nfs_context *nfs, nfs_argop4 *op,
          */
         csargs->csa_fore_chan_attrs.ca_maxrequestsize = MAX_FRAGMENT_SIZE;
         csargs->csa_fore_chan_attrs.ca_maxresponsesize = NFS_MAX_RECV_XFER_SIZE;
-        /* Room for a SEQUENCE-only reply: the session keepalive. */
+        /*
+         * Room for the replies nfs4_want_cached_reply() asks to keep, and for
+         * a SEQUENCE-only reply: the session keepalive.
+         */
         csargs->csa_fore_chan_attrs.ca_maxresponsesize_cached = 4096;
         csargs->csa_fore_chan_attrs.ca_maxoperations = NFS4_MAX_OPS;
         csargs->csa_fore_chan_attrs.ca_maxrequests = NFS4_MAX_SLOTS;
@@ -1875,8 +1905,13 @@ nfs4_lookup_path_1_cb(struct rpc_context *rpc, int status, void *command_data,
                 }
                 return;
         }
+        /*
+         * An operation that needs a directory can get NFS4ERR_NOTDIR for a
+         * symlink. That is the only error of the two that READDIR may return.
+         */
         if (res->status != NFS4_OK &&
-            res->status != NFS4ERR_SYMLINK) {
+            res->status != NFS4ERR_SYMLINK &&
+            res->status != NFS4ERR_NOTDIR) {
                 if (nfs->nfsi->version == NFS_V4 &&
                     (res->status == NFS4ERR_STALE_CLIENTID ||
                      res->status == NFS4ERR_EXPIRED))
@@ -1989,6 +2024,18 @@ nfs4_lookup_path_1_cb(struct rpc_context *rpc, int status, void *command_data,
                         }
                         data->link.idx++;
                 }
+        }
+
+        if (!resolve_link && res->status == NFS4ERR_NOTDIR) {
+                nfs_set_error(nfs, "NFS4: (path %s) failed with "
+                              "%s(%d)",
+                              data->path,
+                              nfsstat4_to_str(res->status),
+                              nfsstat4_to_errno(res->status));
+                data->cb(nfsstat4_to_errno(res->status), nfs,
+                         nfs_get_error(nfs), data->private_data);
+                free_nfs4_cb_data(data);
+                return;
         }
 
         if (!resolve_link && i == res->resarray.resarray_len) {
@@ -2387,6 +2434,11 @@ static void
 nfs4_mount_start_getfh(struct nfs_context *nfs, struct nfs4_cb_data *data,
                        void *res)
 {
+        /* Look up the export from the server's root, not an earlier mount's */
+        free(nfs->nfsi->rootfh.val);
+        nfs->nfsi->rootfh.val = NULL;
+        nfs->nfsi->rootfh.len = 0;
+
         data->filler.func = nfs4_populate_getfh;
         data->filler.max_op = 1;
         data->filler.data = calloc(2, sizeof(uint32_t));
@@ -2488,7 +2540,7 @@ nfs4_mount_1_cb(struct rpc_context *rpc, int status, void *command_data,
 
         assert(rpc->magic == RPC_CONTEXT_MAGIC);
 
-        if (check_nfs4_error(nfs, status, data, NULL, "CONNECT")) {
+        if (check_nfs4_error(nfs, status, data, command_data, "CONNECT")) {
                 return;
         }
 
@@ -2533,7 +2585,10 @@ nfs42_mount_3_cb(struct rpc_context *rpc, int status, void *command_data,
 
         assert(rpc->magic == RPC_CONTEXT_MAGIC);
 
-        if (check_nfs4_error(nfs, status, data, res, "RECLAIM_COMPLETE")) {
+        /* A mount that is tried again joins its client, which sent this */
+        if ((status != RPC_STATUS_SUCCESS ||
+             res->status != NFS4ERR_COMPLETE_ALREADY) &&
+            check_nfs4_error(nfs, status, data, res, "RECLAIM_COMPLETE")) {
                 return;
         }
 
@@ -2587,6 +2642,8 @@ nfs42_mount_2_cb(struct rpc_context *rpc, int status, void *command_data,
         }
         rpc->nfs4_max_ops = MIN(csresok->csr_fore_chan_attrs.ca_maxoperations,
                                 NFS4_MAX_OPS);
+        rpc->nfs4_max_cached =
+                csresok->csr_fore_chan_attrs.ca_maxresponsesize_cached;
         rpc->nfs4_cb_up = !!(csresok->csr_flags &
                              CREATE_SESSION4_FLAG_CONN_BACK_CHAN);
 
@@ -2661,7 +2718,7 @@ nfs42_mount_1_cb(struct rpc_context *rpc, int status, void *command_data,
  * Entry point for the 4.2 bootstrap, reached once the socket is connected.
  */
 static void
-nfs42_mount_start(struct rpc_context *rpc, int status, void *command_data _U_,
+nfs42_mount_start(struct rpc_context *rpc, int status, void *command_data,
                   void *private_data)
 {
         struct nfs4_cb_data *data = private_data;
@@ -2672,7 +2729,7 @@ nfs42_mount_start(struct rpc_context *rpc, int status, void *command_data _U_,
 
         assert(rpc->magic == RPC_CONTEXT_MAGIC);
 
-        if (check_nfs4_error(nfs, status, data, NULL, "CONNECT")) {
+        if (check_nfs4_error(nfs, status, data, command_data, "CONNECT")) {
                 return;
         }
 
@@ -6310,6 +6367,10 @@ nfs4_lockf_cb(struct rpc_context *rpc, int status, void *command_data,
 
         cmd = data->filler.blob1.len;
 
+        if (status == RPC_STATUS_SUCCESS && data->new_lock_owner) {
+                nfs_increment_seqid(fh, res->status);
+        }
+
         if (check_nfs4_error(nfs, status, data, res, "LOCKF")) {
                 return;
         }
@@ -6322,7 +6383,7 @@ nfs4_lockf_cb(struct rpc_context *rpc, int status, void *command_data,
                 }
 
                 lresok = &res->resarray.resarray_val[i].nfs_resop4_u.oplock.LOCK4res_u.resok4;
-                nfs->nfsi->has_lock_owner = 1;
+                fh->has_lock_owner = 1;
                 fh->lock_stateid.seqid = lresok->lock_stateid.seqid;
                 memcpy(fh->lock_stateid.other, lresok->lock_stateid.other, 12);
                 break;
@@ -6376,12 +6437,12 @@ nfs4_lockf_async(struct nfs_context *nfs, struct nfsfh *fh,
         i += nfs4_op_putfh(nfs, &op[i], fh);
         switch (cmd) {
         case NFS4_F_LOCK:
-                i += nfs4_op_lock(nfs, &op[i], fh, OP_LOCK, WRITEW_LT,
-                                  0, fh->offset, count);
+                i += nfs4_op_lock(nfs, data, &op[i], fh, OP_LOCK,
+                                  WRITEW_LT, 0, fh->offset, count);
                 break;
         case NFS4_F_TLOCK:
-                i += nfs4_op_lock(nfs, &op[i], fh, OP_LOCK, WRITE_LT,
-                                  0, fh->offset, count);
+                i += nfs4_op_lock(nfs, data, &op[i], fh, OP_LOCK,
+                                  WRITE_LT, 0, fh->offset, count);
                 break;
         case NFS4_F_ULOCK:
                 i += nfs4_op_locku(nfs, &op[i], fh, WRITE_LT,
@@ -6414,6 +6475,7 @@ nfs4_fcntl_cb(struct rpc_context *rpc, int status, void *command_data,
         struct nfs_context *nfs = data->nfs;
         COMPOUND4res *res = command_data;
         LOCK4resok *lresok = NULL;
+        LOCKU4res *lures = NULL;
         struct nfsfh *fh = data->filler.blob0.val;
         enum nfs4_fcntl_op cmd;
         struct nfs4_flock *fl;
@@ -6422,6 +6484,10 @@ nfs4_fcntl_cb(struct rpc_context *rpc, int status, void *command_data,
         assert(rpc->magic == RPC_CONTEXT_MAGIC);
 
         cmd = data->filler.blob1.len;
+
+        if (status == RPC_STATUS_SUCCESS && data->new_lock_owner) {
+                nfs_increment_seqid(fh, res->status);
+        }
 
         if (check_nfs4_error(nfs, status, data, res, "FCNTL")) {
                 return;
@@ -6441,7 +6507,7 @@ nfs4_fcntl_cb(struct rpc_context *rpc, int status, void *command_data,
                         }
 
                         lresok = &res->resarray.resarray_val[i].nfs_resop4_u.oplock.LOCK4res_u.resok4;
-                        nfs->nfsi->has_lock_owner = 1;
+                        fh->has_lock_owner = 1;
                         fh->lock_stateid.seqid = lresok->lock_stateid.seqid;
                         memcpy(fh->lock_stateid.other,
                                lresok->lock_stateid.other, 12);
@@ -6451,6 +6517,10 @@ nfs4_fcntl_cb(struct rpc_context *rpc, int status, void *command_data,
                                               "UNLOCK")) < 0) {
                                 return;
                         }
+                        lures = &res->resarray.resarray_val[i].nfs_resop4_u.oplocku;
+                        fh->lock_stateid.seqid = lures->LOCKU4res_u.lock_stateid.seqid;
+                        memcpy(fh->lock_stateid.other,
+                               lures->LOCKU4res_u.lock_stateid.other, 12);
                         break;
                 }
                 break;
@@ -6483,13 +6553,13 @@ nfs4_fcntl_async_internal(struct nfs_context *nfs, struct nfsfh *fh,
                 switch (fl->l_type) {
                 case F_RDLCK:
                         lock_type = cmd == NFS4_F_SETLK ? READ_LT : READW_LT;
-                        i += nfs4_op_lock(nfs, &op[i], fh, OP_LOCK, lock_type,
-                                          0, fl->l_start, fl->l_len);
+                        i += nfs4_op_lock(nfs, data, &op[i], fh, OP_LOCK,
+                                          lock_type, 0, fl->l_start, fl->l_len);
                         break;
                 case F_WRLCK:
                         lock_type = cmd == NFS4_F_SETLK ? WRITE_LT : WRITEW_LT;
-                        i += nfs4_op_lock(nfs, &op[i], fh, OP_LOCK, lock_type,
-                                          0, fl->l_start, fl->l_len);
+                        i += nfs4_op_lock(nfs, data, &op[i], fh, OP_LOCK,
+                                          lock_type, 0, fl->l_start, fl->l_len);
                         break;
                 case F_UNLCK:
                         i += nfs4_op_locku(nfs, &op[i], fh, WRITE_LT,
@@ -6505,7 +6575,6 @@ nfs4_fcntl_async_internal(struct nfs_context *nfs, struct nfsfh *fh,
 
         if (rpc_nfs4_compound_task(nfs->rpc, nfs4_fcntl_cb, &args,
                                    data) == NULL) {
-                free_nfs4_cb_data(data);
                 return -1;
         }
 
@@ -6597,11 +6666,19 @@ nfs4_fcntl_async(struct nfs_context *nfs, struct nfsfh *fh,
                 fl = arg;
                 switch (fl->l_whence) {
                 case SEEK_SET:
-                        return nfs4_fcntl_async_internal(nfs, fh, data);
+                        if (nfs4_fcntl_async_internal(nfs, fh, data)) {
+                                free_nfs4_cb_data(data);
+                                return -1;
+                        }
+                        return 0;
                 case SEEK_CUR:
                         fl->l_whence = SEEK_SET;
                         fl->l_start = fh->offset + fl->l_start;
-                        return nfs4_fcntl_async_internal(nfs, fh, data);
+                        if (nfs4_fcntl_async_internal(nfs, fh, data)) {
+                                free_nfs4_cb_data(data);
+                                return -1;
+                        }
+                        return 0;
                 case SEEK_END:
                         i = nfs4_start_compound(nfs, op);
                         i += nfs4_op_putfh(nfs, &op[i], fh);
