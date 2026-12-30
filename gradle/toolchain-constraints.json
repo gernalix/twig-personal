@@ -134,6 +134,7 @@
         "com.squareup.okio:okio-jvm": "3.19.0",
         "commons-codec:commons-codec": "1.23.0",
         "commons-io:commons-io": "2.22.0",
+        "eu.agno3.jcifs:jcifs-ng": "2.1.11",
         "org.apache.commons:commons-lang3": "3.22.0",
         "org.jetbrains.kotlin:kotlin-bom": "2.5.0",
         "org.jetbrains.kotlinx:kotlinx-serialization-bom": "1.13.0",
@@ -168,6 +169,7 @@
         "com.hierynomus:sshj": "0.50.0",
         "com.squareup.okio:okio": "3.19.0",
         "com.squareup.okio:okio-jvm": "3.19.0",
+        "eu.agno3.jcifs:jcifs-ng": "2.1.11",
         "org.tukaani:xz": "1.13"
       }
     },
@@ -241,6 +243,7 @@
         "com.squareup.okio:okio-jvm": "3.19.0",
         "commons-codec:commons-codec": "1.23.0",
         "commons-io:commons-io": "2.22.0",
+        "eu.agno3.jcifs:jcifs-ng": "2.1.11",
         "org.apache.commons:commons-lang3": "3.22.0",
         "org.bouncycastle:bc-jdk18on-bom": "1.87",
         "org.conscrypt:conscrypt-openjdk-uber": "2.10.0",
@@ -278,6 +281,7 @@
         "com.hierynomus:sshj": "0.50.0",
         "com.squareup.okio:okio": "3.19.0",
         "com.squareup.okio:okio-jvm": "3.19.0",
+        "eu.agno3.jcifs:jcifs-ng": "2.1.11",
         "org.tukaani:xz": "1.13"
       }
     },
@@ -416,6 +420,7 @@
         ":fs-smb|releaseLintChecksClasspath|false"
       ],
       "versions": {
+        "eu.agno3.jcifs:jcifs-ng": "2.1.11",
         "org.bouncycastle:bcprov-jdk18on": "1.87",
         "org.jetbrains:annotations": "26.1.0",
         "org.slf4j:slf4j-api": "2.0.20"
@@ -427,6 +432,7 @@
         ":fs-smb|releaseUnitTestLintChecksClasspath|false"
       ],
       "versions": {
+        "eu.agno3.jcifs:jcifs-ng": "2.1.11",
         "org.bouncycastle:bcprov-jdk18on": "1.87",
         "org.hamcrest:hamcrest-core": "3.0",
         "org.jetbrains:annotations": "26.1.0",

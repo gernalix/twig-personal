@@ -41,6 +41,7 @@ implementation com.squareup.okio:okio:3.19.0
 implementation com.squareup.okio:okio-jvm:3.19.0
 implementation commons-codec:commons-codec:1.23.0
 implementation commons-io:commons-io:2.22.0
+implementation eu.agno3.jcifs:jcifs-ng:2.1.11
 implementation org.apache.commons:commons-lang3:3.22.0
 implementation org.bouncycastle:bcpkix-jdk18on:1.87
 implementation org.bouncycastle:bcprov-jdk18on:1.87
