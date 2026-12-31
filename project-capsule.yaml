@@ -75,7 +75,7 @@ references:
   megavault: Private local registry, never required in CI.
   c2: Historical only.
 freshness:
-  reviewed_commit: 6208ab4ab1a4695561788a88e85437c7404c9004
+  reviewed_commit: 38b8908e8698fab01af24f225b5b35b760c40dcd
   watch_paths: *id002
 artifacts:
   agents: AGENTS.md
