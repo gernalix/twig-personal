@@ -154,7 +154,7 @@ void *zdr_malloc(ZDR *zdrs, uint32_t size)
 
 	return mem + 1;
 }
-	
+
 void libnfs_zdr_destroy(ZDR *zdrs)
 {
 	while (zdrs->mem != NULL) {
@@ -314,7 +314,7 @@ bool_t libnfs_zdr_enum(ZDR *zdrs, enum_t *e)
 	ret = libnfs_zdr_u_int(zdrs, (uint32_t *)&i);
 	*e = i;
 
-	return ret;	
+	return ret;
 }
 
 bool_t libnfs_zdr_bool(ZDR *zdrs, bool_t *b)
@@ -633,7 +633,7 @@ static bool_t libnfs_accepted_reply(struct rpc_context *rpc, ZDR *zdrs,
                         if (!libnfs_zdr_u_int(zdrs, &len)) {
                                 return FALSE;
                         }
-                                
+
                         /* len is the server's, keep it inside the buffer */
                         if (len > zdrs->size - zdrs->pos) {
                                 return FALSE;
@@ -798,14 +798,14 @@ static bool_t libnfs_rpc_msg(struct rpc_context *rpc, ZDR *zdrs,
 	switch (msg->direction) {
 	case CALL:
 		ret = libnfs_rpc_call_body(rpc, zdrs, &msg->body.cbody);
-		if (!ret) { 
+		if (!ret) {
 			rpc_set_error(rpc, "libnfs_rpc_msg failed to encode "
 				"CALL, ret=%d: %s", ret, rpc_get_error(rpc));
 		}
 		return ret;
 	case REPLY:
 		ret = libnfs_rpc_reply_body(rpc, zdrs, &msg->body.rbody);
-		if (!ret) { 
+		if (!ret) {
 			rpc_set_error(rpc, "libnfs_rpc_msg failed to decode "
 				"REPLY, ret=%d: %s", ret, rpc_get_error(rpc));
 		}
@@ -898,11 +898,21 @@ int libnfs_authgss_init(struct rpc_context *rpc)
         free(rpc->context);
         rpc->context = NULL;
 
+        /*
+         * RFC 7861 2.2: a handle from a version 1 context must not be
+         * used with version 3, so a context that will have to make a
+         * child handle is set up with version 3 from the start.
+         */
+        rpc->gss_version =
+                rpc->gss3_label || rpc->gss3_host || rpc->gss3_nprivs ?
+                RPCSEC_GSS_VERS_3 : RPCSEC_GSS_VERS_1;
+        rpc->gss_proc = RPCSEC_GSS_DATA;
+
         free(rpc->auth->ah_cred.oa_base);
         rpc->auth->ah_cred.oa_base = NULL;
 
         rpc->auth->ah_cred.oa_flavor = AUTH_GSS;
-        
+
 	return 0;
 }
 
@@ -911,22 +921,22 @@ int libnfs_authgss_gen_creds(struct rpc_context *rpc, ZDR *zdr, int level)
         struct rpc_gss_cred_t gss;
         struct rpc_gss_cred_vers_1_t *gss_v1;
 
-        gss.vers = 1;
+        gss.vers = rpc->gss_version ? rpc->gss_version : RPCSEC_GSS_VERS_1;
         gss_v1 = &gss.rpc_gss_cred_t_u.rpc_gss_cred_vers_1_t;
         if (rpc->gss_seqno == 0) {
                 gss_v1->gss_proc = RPCSEC_GSS_INIT;
         } else {
-                gss_v1->gss_proc = RPCSEC_GSS_DATA;
+                gss_v1->gss_proc = rpc->gss_proc;
         }
         gss_v1->seq_num = rpc->gss_seqno;
         gss_v1->service = level;
         gss_v1->handle.handle_val = rpc->context;
         gss_v1->handle.handle_len = rpc->context_len;
-        
+
         if (!zdr_rpc_gss_cred_t(zdr, &gss)) {
                 return -1;
         }
-        
+
 	return 0;
 }
 #endif /* HAVE_LIBKRB5 */
