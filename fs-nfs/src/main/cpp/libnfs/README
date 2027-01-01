@@ -249,6 +249,19 @@ Arguments supported by libnfs are :
                      Default value of 'retrans' is 2.
  sec=<krb5|krb5i|krb5p>
                    : Specify the security mode.
+ gss3label=<label> : Assert this LSM label, such as an SELinux context, for
+                     every call, with RPCSEC_GSSv3 (RFC 7861). Needs sec=krb5i
+                     or sec=krb5p and a server that accepts the label. The
+                     mount fails otherwise.
+ gss3priv=<name>[:<data>]
+                   : Assert this RPCSEC_GSSv3 structured privilege. Can be
+                     given more than once. Needs sec=krb5i or sec=krb5p. The
+                     server may refuse a privilege without failing the mount.
+ gss3host=<principal>
+                   : Also authenticate the client host as this principal, for
+                     a server that only accepts labels from hosts it trusts.
+                     Its key can be in the keytab that KRB5_CLIENT_KTNAME
+                     names. Needs sec=krb5p.
  xprtsec=<none|tls|mtls>
                    : Specify the transport security mode.
                      none : No TLS security. This is the default.
@@ -444,6 +457,16 @@ the following environment variables.
 - LIBNFS_TLS_CLIENT_CERT_PEM - this is the public certificate.
 - LIBNFS_TLS_CLIENT_KEY_PEM  - this is the private key.
 
+The server's certificate must be for the host name or address in the URL. If it
+has an extended key usage, that must include serverAuth or id-kp-rpcTLSServer
+(RFC 9289).
+
+libnfs uses TLS 1.3, as RFC 9289 requires. To talk to a server that only has
+TLS 1.2, or to choose other ciphers, set the environment variable
+LIBNFS_TLS_GNUTLS_PRIORITY_STRING to a gnutls priority string. It is used as is,
+except for the string "default", which is the default priority of gnutls but
+without anything older than TLS 1.3.
+
 
 DOCUMENTATION
 =============
@@ -517,6 +540,7 @@ NFS4ERR_EXPIRED as terminal client-state loss.
 The operation callback receives its normal errno; rpc_service()/nfs_service()
 then fails outstanding requests and returns -1 with a client-state diagnostic,
 including when RENEW detects it. This also releases callers waiting on the
-built-in service thread. Stop that thread, if used, destroy the context and
-mount with a fresh one. Transport autoreconnect cannot repair this state.
+built-in service thread. Stop that thread, if used. Then either destroy the
+context and mount with a fresh one, or close the context's files, unmount it
+and mount it again. Transport autoreconnect cannot repair this state.
 Ordinary pathname errors remain per-operation errors.

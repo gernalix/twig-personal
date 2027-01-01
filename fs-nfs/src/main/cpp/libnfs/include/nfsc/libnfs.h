@@ -188,6 +188,66 @@ enum rpc_sec {
 EXTERN void nfs_set_security(struct nfs_context *nfs, enum rpc_sec sec);
 
 /*
+ * Assert an LSM subject label for every call on this context, with
+ * RPCSEC_GSSv3 (RFC 7861). For SELinux the label is a context such as
+ * "staff_u:staff_r:staff_t:s0". A server that enforces MAC ("Full Mode"
+ * Labeled NFS) then checks each access against that subject.
+ *
+ * Needs sec=krb5i or sec=krb5p, and a server that accepts label
+ * assertions; connecting fails if it does not bind the label. Call it
+ * before connecting or mounting. A NULL or empty label clears it.
+ * The URL argument gss3label=<label> does the same.
+ *
+ * Returns 0 on success, or -1 if libnfs was built without krb5.
+ */
+EXTERN int nfs_set_gss3_label(struct nfs_context *nfs, const char *label);
+
+/*
+ * Use RPCSEC_GSSv3 multi-principal authentication (RFC 7861 2.7.1.1):
+ * authenticate the client host as @principal as well as the user, so a
+ * server that only believes labels from trusted hosts accepts the one
+ * set with nfs_set_gss3_label(). The user's context is set up first, then
+ * a context for @principal, on which the child is made; the child acts
+ * as the user.
+ *
+ * The host's credentials are found like any other initiator's: in the
+ * credential cache, or with MIT krb5 from the client keytab, e.g.
+ * KRB5_CLIENT_KTNAME=/etc/krb5.keytab, with @principal such as
+ * "HOST$@EXAMPLE.COM" or "host/client.example.com@EXAMPLE.COM".
+ *
+ * Needs sec=krb5p. Call it before connecting or mounting. A NULL or empty
+ * principal clears it. The URL argument gss3host=<principal> does the same.
+ *
+ * Returns 0 on success, or -1 if libnfs was built without krb5.
+ */
+EXTERN int nfs_set_gss3_host(struct nfs_context *nfs, const char *principal);
+
+/*
+ * Assert an RPCSEC_GSSv3 structured privilege (RFC 7861 2.7.1.4): @name
+ * identifies it, and @data/@len is its data, which the RPC application
+ * that defines the privilege specifies, e.g. NFSv4.2's copy_from_auth
+ * (RFC 7862 4.9.1.1). Privileges are asserted in the order they are
+ * added. A server may leave out a privilege it supports but refuses;
+ * nfs_get_gss3_privileges_bound() tells how many it bound.
+ *
+ * Needs sec=krb5i or sec=krb5p. Call it before connecting or mounting. A
+ * NULL @name clears all privileges. The URL argument
+ * gss3priv=<name>[:<data>], which may be repeated, adds one with
+ * the string <data>.
+ *
+ * Returns 0 on success, or -1 on error or if libnfs was built without
+ * krb5.
+ */
+EXTERN int nfs_gss3_add_privilege(struct nfs_context *nfs, const char *name,
+                                  const void *data, size_t len);
+
+/*
+ * How many of the structured privileges asserted the server bound to the
+ * RPCSEC_GSSv3 child handle, once connected.
+ */
+EXTERN int nfs_get_gss3_privileges_bound(struct nfs_context *nfs);
+
+/*
  * Set readonly parameter of the mount.
  */
 EXTERN void nfs_set_readonly(struct nfs_context *nfs, int readonly);
@@ -231,6 +291,20 @@ EXTERN void nfs_set_interface(struct nfs_context *nfs, const char *ifname);
  * When an operation failed, this function can extract a detailed error string.
  */
 EXTERN char *nfs_get_error(struct nfs_context *nfs);
+
+/*
+ * The NFS status behind the last failed operation: an nfsstat3 on NFSv3, a
+ * mountstat3 for a refused NFSv3 mount, an nfsstat4 on NFSv4. 0 if the failure
+ * did not come from a server status. When ACCESS does not grant what open() or
+ * access() needs, this is NFS3ERR_ACCES / NFS4ERR_ACCESS.
+ * After nfs_mount() it is for the version tried last, see nfs_get_version().
+ *
+ * Only valid after a failure:
+ * - async: in its callback, before starting another operation
+ * - sync: before the next call, with no async operation in flight
+ * With the service thread running, only the sync API is covered.
+ */
+EXTERN int nfs_get_nfsstat(struct nfs_context *nfs);
 
 
 /*
@@ -1937,6 +2011,53 @@ EXTERN int nfs_fchmod_async(struct nfs_context *nfs, struct nfsfh *nfsfh,
  * -errno : The command failed.
  */
 EXTERN int nfs_fchmod(struct nfs_context *nfs, struct nfsfh *nfsfh, int mode);
+
+/*
+ * Set the NFSv4.2 sec_label attribute (RFC 7862, Section 12.2.2) of an
+ * open file: its security label, such as an SELinux context, with label
+ * format specifier 0, the LSM's own context string, as Linux uses. The
+ * server must export it with labels (the Linux export option
+ * security_label). NFSv4.2 only (version=4.2).
+ *
+ * The async version returns 0 if the command was queued, and the callback
+ * gets 0 or -errno. The sync version returns 0 or -errno.
+ */
+EXTERN int nfs4_fset_sec_label_async(struct nfs_context *nfs,
+                                     struct nfsfh *nfsfh, const char *label,
+                                     nfs_cb cb, void *private_data);
+EXTERN int nfs4_fset_sec_label(struct nfs_context *nfs, struct nfsfh *nfsfh,
+                               const char *label);
+
+/*
+ * Async nfs4_fget_sec_label(<nfsfh>)
+ * Get the NFSv4.2 sec_label attribute of an open file. NFSv4.2 only.
+ *
+ * Function returns
+ *  0 : The command was queued successfully. The callback will be invoked once
+ *      the command completes.
+ * <0 : An error occurred when trying to queue the command.
+ *      The callback will not be invoked.
+ *
+ * When the callback is invoked, status indicates the result:
+ *  0 : Success.
+ *      data is the label, a char *, valid only during the callback.
+ * -ENOTSUP : The server does not have a label for the file.
+ * -errno : An error occurred.
+ *          data is the error string.
+ */
+EXTERN int nfs4_fget_sec_label_async(struct nfs_context *nfs,
+                                     struct nfsfh *nfsfh,
+                                     nfs_cb cb, void *private_data);
+/*
+ * Sync nfs4_fget_sec_label(<nfsfh>)
+ * Function returns
+ *      0 : The operation was successful.
+ * -errno : The command failed.
+ * *label : NULL if the command failed, otherwise the label.
+ *          The caller must free the buffer.
+ */
+EXTERN int nfs4_fget_sec_label(struct nfs_context *nfs, struct nfsfh *nfsfh,
+                               char **label);
 
 
 

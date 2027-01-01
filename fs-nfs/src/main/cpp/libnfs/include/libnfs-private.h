@@ -313,6 +313,18 @@ struct tls_context {
 
 #define INC_STATS(rpc, stat) ++((rpc)->stats.stat)
 
+/*
+ * Room for an RPC call header from the xid through an RPCSEC_GSS
+ * credential, which is what RPCSEC_GSSv3 MICs cover.
+ */
+#define RPC_GSS3_MAX_HDR (8 * 4 + 64)
+
+struct rpc_gss3_priv {
+        char *name;
+        char *data;
+        uint32_t len;
+};
+
 struct gss_ctx_id_struct;
 #ifdef HAVE_NFS4_2
 /*
@@ -375,7 +387,7 @@ struct rpc_context {
 
 	char *error_string;
 	uint64_t error_generation;
-	/* Set/read only by the RPC service owner; cleared by context destruction. */
+	/* Set/read only by the RPC service owner; cleared by rpc_connect_async(). */
 	uint32_t nfs40_state_error;
 	/* Where the NFSv4.0 server stopped in the shortest COMPOUND it refused
 	 * as too long, 0 if it has refused none. */
@@ -393,6 +405,7 @@ struct rpc_context {
 	uint64_t nfs40_clientid;
 	uint64_t nfs40_renew_interval;
 	uint64_t nfs40_renew_due;
+	uint64_t nfs40_lease_start;
 	int nfs40_renew_enabled;
 	int nfs40_renew_pending;
 	uint32_t nfs40_renew_epoch;
@@ -447,7 +460,11 @@ struct rpc_context {
         int tid;
 
 #ifdef HAVE_MULTITHREADING
+#ifdef HAVE_STDATOMIC_H
+        atomic_int multithreading_enabled;
+#else
         int multithreading_enabled;
+#endif
         libnfs_mutex_t rpc_mutex;
 #ifndef HAVE_STDATOMIC_H
         libnfs_mutex_t atomic_int_mutex;
@@ -688,6 +705,36 @@ struct rpc_context {
 
         void *auth_data; /* for krb5 */
         struct gss_ctx_id_struct *gss_context;
+
+        /*
+         * RPCSEC_GSSv3 (RFC 7861). With a label to assert the context is
+         * set up with version 3 credentials, and once it is up a child
+         * handle bound to the label replaces the context handle.
+         */
+        uint32_t gss_version;   /* RPCSEC_GSS_VERS_1 or _VERS_3 */
+        uint32_t gss_proc;      /* control procedure of the next PDU, or 0 */
+        char *gss3_label;
+        uint32_t gss3_label_len;
+        /*
+         * Multi-principal authentication (RFC 7861 2.7.1.1): the child is
+         * made on a context for the client host principal gss3_host, and
+         * authenticates the user of the first context set up, the inner
+         * one, which is kept here. gss3_mp_hdr is the CREATE call's
+         * header as the server's rcr_mp_auth MIC covers it.
+         */
+        char *gss3_host;
+        struct private_auth_data *gss3_inner_auth;
+        char *gss3_inner_handle;
+        uint32_t gss3_inner_handle_len;
+        uint32_t gss3_mp_hdr[RPC_GSS3_MAX_HDR / 4];
+        uint32_t gss3_mp_hdr_len;
+        /*
+         * Structured privileges (RFC 7861 2.7.1.4) to assert, and how
+         * many of them the server bound to the child.
+         */
+        struct rpc_gss3_priv *gss3_privs;
+        int gss3_nprivs;
+        int gss3_nprivs_bound;
 #endif /* HAVE_LIBKRB5 */
 
         /* Is a server context ? */
@@ -915,6 +962,7 @@ rpc_cb cb;
 
 #ifdef HAVE_LIBKRB5
         uint32_t gss_seqno;
+        uint32_t gss_version;
         char creds[64];
         int start_of_payload;
         gss_buffer_desc output_buffer;
@@ -945,6 +993,10 @@ void pdu_set_timeout(struct rpc_context *rpc, struct rpc_pdu *pdu, uint64_t now_
 void rpc_free_pdu(struct rpc_context *rpc, struct rpc_pdu *pdu);
 int rpc_queue_pdu(struct rpc_context *rpc, struct rpc_pdu *pdu);
 int rpc_queue_pdu2(struct rpc_context *rpc, struct rpc_pdu *pdu, int prio);
+#ifdef HAVE_LIBKRB5
+int rpc_gss3_header(struct rpc_pdu *pdu, uint32_t *hdr,
+                    gss_buffer_desc *buf, uint32_t mtype);
+#endif /* HAVE_LIBKRB5 */
 
 /*
  * Nudge the multithreading service thread so it re-runs poll() now rather
@@ -1018,12 +1070,6 @@ void rpc_set_error_locked(struct rpc_context *rpc, const char *error_string, ...
 ;
 
 void nfs_set_error(struct nfs_context *nfs, char *error_string, ...)
-#ifdef __GNUC__
- __attribute__((format(printf, 2, 3)))
-#endif
-;
-
-void nfs_set_error_locked(struct nfs_context *nfs, char *error_string, ...)
 #ifdef __GNUC__
  __attribute__((format(printf, 2, 3)))
 #endif
@@ -1164,7 +1210,11 @@ struct nfs_context_internal {
        uint32_t open_counter;
 #ifdef HAVE_MULTITHREADING
        libnfs_thread_t service_thread;
+#ifdef HAVE_STDATOMIC_H
+       atomic_int service_thread_stop;
+#else
        volatile int service_thread_stop;
+#endif
        libnfs_mutex_t nfs_mutex;
        libnfs_mutex_t nfs4_open_counter_mutex;
        libnfs_sem_t nfs4_open_call_sem;
@@ -1177,6 +1227,10 @@ struct nfs_context {
        struct rpc_context *rpc;
        struct nfs_context_internal *nfsi;
        char *error_string;
+       /* See nfs_get_nfsstat(). Set before every callback with an error, to 0 if
+        * the error is not from a server status.
+        */
+       int nfsstat;
 
 #ifdef HAVE_MULTITHREADING
        struct nfs_context *master_ctx;
@@ -1211,8 +1265,12 @@ static inline int nfs_is_v4_2(struct nfs_context *nfs)
 struct nfs_thread_context {
         struct nfs_thread_context *next;
         nfs_tid_t tid;
+        int has_thread_nfs;
         struct nfs_context nfs;
+        char error_snapshot[1024];
 };
+
+struct nfs_context *nfs_get_thread_context(struct nfs_context *nfs);
 #endif /* HAVE_MULTITHREADING */
 
 typedef int (*continue_func)(struct nfs_context *nfs, struct nfs_attr *attr,
@@ -1432,6 +1490,11 @@ int nfs4_fchmod_async(struct nfs_context *nfs, struct nfsfh *nfsfh, int mode,
                       nfs_cb cb, void *private_data);
 int nfs4_fchown_async(struct nfs_context *nfs, struct nfsfh *nfsfh, int uid,
                       int gid, nfs_cb cb, void *private_data);
+int nfs4_xfset_sec_label_async(struct nfs_context *nfs, struct nfsfh *nfsfh,
+                               const char *label, nfs_cb cb,
+                               void *private_data);
+int nfs4_xfget_sec_label_async(struct nfs_context *nfs, struct nfsfh *nfsfh,
+                               nfs_cb cb, void *private_data);
 int nfs4_fcntl_async(struct nfs_context *nfs, struct nfsfh *nfsfh,
                      enum nfs4_fcntl_op cmd, void *arg,
                      nfs_cb cb, void *private_data);

@@ -179,7 +179,7 @@ typedef void (*rpc_stats_cb)(struct rpc_context *rpc,
  * Only valid if called from an RPC callback function.
  */
 struct rpc_pdu_stats *rpc_get_pdu_stats(struct rpc_context *rpc);
-        
+
 /*
  * The callback executes in the context of the event-loop so it is vital
  * that the callback will never block and will return as fast as possible.
@@ -204,7 +204,7 @@ typedef void (*rpc_log_cb)(struct rpc_context *rpc,
 EXTERN void rpc_set_log_cb(struct rpc_context *rpc, rpc_log_cb cb,
                            void *private_data);
 
-        
+
 /*
  * Commands that are in flight are kept on linked lists and keyed by
  * XID so that responses received can be matched with a request.
@@ -360,6 +360,17 @@ EXTERN void rpc_set_auxiliary_gids(struct rpc_context *rpc, uint32_t len, uint32
  */
 EXTERN int rpc_set_username(struct rpc_context *rpc, const char *username);
 
+/* See nfs_set_gss3_label() */
+EXTERN int rpc_set_gss3_label(struct rpc_context *rpc, const char *label);
+
+/* See nfs_set_gss3_host() */
+EXTERN int rpc_set_gss3_host(struct rpc_context *rpc, const char *principal);
+
+/* See nfs_gss3_add_privilege() and nfs_get_gss3_privileges_bound() */
+EXTERN int rpc_gss3_add_privilege(struct rpc_context *rpc, const char *name,
+                                  const void *data, size_t len);
+EXTERN int rpc_get_gss3_privileges_bound(struct rpc_context *rpc);
+
 
 /*
  * sync rpc_set_timeout()
@@ -381,7 +392,7 @@ EXTERN void rpc_set_timeout(struct rpc_context *rpc, int timeout);
  *   > 0 : Timeout in milliseconds
  */
 EXTERN int rpc_get_timeout(struct rpc_context *rpc);
-        
+
 /*
  * Create a server context.
  */

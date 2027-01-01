@@ -408,24 +408,31 @@ check_nfs4_error(struct nfs_context *nfs, int status,
 {
         COMPOUND4res *res = command_data;
 
+        nfs->nfsstat = 0;
+
         if (status == RPC_STATUS_ERROR) {
+                /* 0 unless the NFSv4.0 client state is lost */
+                nfs->nfsstat = nfs->rpc->nfs40_state_error;
                 data->cb(-EFAULT, nfs, res, data->private_data);
                 free_nfs4_cb_data(data);
                 return 1;
         }
         if (status == RPC_STATUS_CANCEL) {
+                nfs_set_error(nfs, "Command was cancelled");
                 data->cb(-EINTR, nfs, "Command was cancelled",
                          data->private_data);
                 free_nfs4_cb_data(data);
                 return 1;
         }
         if (status == RPC_STATUS_TIMEOUT) {
+                nfs_set_error(nfs, "Command timed out");
                 data->cb(-EINTR, nfs, "Command timed out",
                          data->private_data);
                 free_nfs4_cb_data(data);
                 return 1;
         }
         if (res && res->status != NFS4_OK) {
+                nfs->nfsstat = res->status;
                 if (nfs->nfsi->version == NFS_V4 &&
                     (res->status == NFS4ERR_STALE_CLIENTID ||
                      res->status == NFS4ERR_EXPIRED))
@@ -471,6 +478,7 @@ nfs4_find_op(struct nfs_context *nfs, struct nfs4_cb_data *data,
          */
         op_status = res->resarray.resarray_val[i].nfs_resop4_u.opaccess.status;
         if (op_status != NFS4_OK) {
+                nfs->nfsstat = op_status;
                 nfs_set_error(nfs, "NFS4: %s failed with %s(%d)", op_name,
                               nfsstat4_to_str(op_status),
                               nfsstat4_to_errno(op_status));
@@ -1223,6 +1231,17 @@ nfs4_set_lock_owner(struct nfs_context *nfs, lock_owner4 *owner,
         owner->owner.owner_val = (char *)&fh->open_owner;
 }
 
+/*
+ * A POSIX lock length of 0 (fcntl l_len, lockf count) means "to the end of
+ * the file". In NFSv4 that is a length of all ones; a length of 0 is
+ * NFS4ERR_INVAL (RFC 8881 18.10.3).
+ */
+static length4
+nfs4_lock_length(uint64_t length)
+{
+        return length ? length : (length4)~0ULL;
+}
+
 static int
 nfs4_op_lock(struct nfs_context *nfs, struct nfs4_cb_data *data,
              nfs_argop4 *op, struct nfsfh *fh, nfs_opnum4 cmd,
@@ -1236,7 +1255,7 @@ nfs4_op_lock(struct nfs_context *nfs, struct nfs4_cb_data *data,
         largs->locktype = locktype;
         largs->reclaim  = reclaim;
         largs->offset   = offset;
-        largs->length   = length;
+        largs->length   = nfs4_lock_length(length);
 
         if (fh->has_lock_owner) {
                 largs->locker.new_lock_owner = 0;
@@ -1275,7 +1294,7 @@ nfs4_op_locku(struct nfs_context *nfs, nfs_argop4 *op, struct nfsfh *fh,
         luargs = &op[0].nfs_argop4_u.oplocku;
         luargs->locktype = locktype;
         luargs->offset   = offset;
-        luargs->length   = length;
+        luargs->length   = nfs4_lock_length(length);
 
         luargs->seqid = fh->lock_seqid;
         luargs->lock_stateid.seqid = fh->lock_stateid.seqid;
@@ -1296,7 +1315,7 @@ nfs4_op_lockt(struct nfs_context *nfs, nfs_argop4 *op, struct nfsfh *fh,
         ltargs = &op[0].nfs_argop4_u.oplockt;
         ltargs->locktype = locktype;
         ltargs->offset   = offset;
-        ltargs->length   = length;
+        ltargs->length   = nfs4_lock_length(length);
 
         nfs4_set_lock_owner(nfs, &ltargs->owner, fh);
 
@@ -1879,18 +1898,24 @@ nfs4_lookup_path_1_cb(struct rpc_context *rpc, int status, void *command_data,
 
         assert(rpc->magic == RPC_CONTEXT_MAGIC);
 
+        nfs->nfsstat = 0;
+
         if (status == RPC_STATUS_ERROR) {
+                /* 0 unless the NFSv4.0 client state is lost */
+                nfs->nfsstat = nfs->rpc->nfs40_state_error;
                 data->cb(-EFAULT, nfs, res, data->private_data);
                 free_nfs4_cb_data(data);
                 return;
         }
         if (status == RPC_STATUS_CANCEL) {
+                nfs_set_error(nfs, "Command was cancelled");
                 data->cb(-EINTR, nfs, "Command was cancelled",
                          data->private_data);
                 free_nfs4_cb_data(data);
                 return;
         }
         if (status == RPC_STATUS_TIMEOUT) {
+                nfs_set_error(nfs, "Command timed out");
                 data->cb(-EINTR, nfs, "Command timed out",
                          data->private_data);
                 free_nfs4_cb_data(data);
@@ -1912,6 +1937,7 @@ nfs4_lookup_path_1_cb(struct rpc_context *rpc, int status, void *command_data,
         if (res->status != NFS4_OK &&
             res->status != NFS4ERR_SYMLINK &&
             res->status != NFS4ERR_NOTDIR) {
+                nfs->nfsstat = res->status;
                 if (nfs->nfsi->version == NFS_V4 &&
                     (res->status == NFS4ERR_STALE_CLIENTID ||
                      res->status == NFS4ERR_EXPIRED))
@@ -2027,6 +2053,7 @@ nfs4_lookup_path_1_cb(struct rpc_context *rpc, int status, void *command_data,
         }
 
         if (!resolve_link && res->status == NFS4ERR_NOTDIR) {
+                nfs->nfsstat = res->status;
                 nfs_set_error(nfs, "NFS4: (path %s) failed with "
                               "%s(%d)",
                               data->path,
@@ -2511,6 +2538,8 @@ nfs4_mount_2_cb(struct rpc_context *rpc, int status, void *command_data,
 
         memset(op, 0, sizeof(op));
 
+        /* The lease can start as soon as the server gets this */
+        rpc->nfs40_lease_start = rpc_current_time();
         i = nfs40_op_setclientid_confirm(nfs, &op[0], nfs->nfsi->clientid,
                                         nfs->nfsi->setclientid_confirm);
 
@@ -2958,6 +2987,8 @@ int nfs4_chdir_async(struct nfs_context *nfs, const char *path,
 {
         struct nfs4_cb_data *data;
 
+        nfs->nfsstat = 0;
+
         data = init_cb_data_full_path(nfs, path);
         if (data == NULL) {
                 return -1;
@@ -3031,6 +3062,8 @@ nfs4_xstat64_async(struct nfs_context *nfs, const char *path, int no_follow,
                    int nfs4_stat, nfs_cb cb, void *private_data)
 {
         struct nfs4_cb_data *data;
+
+        nfs->nfsstat = 0;
 
         data = init_cb_data_full_path(nfs, path);
         if (data == NULL) {
@@ -3445,15 +3478,29 @@ nfs4_open_cb(struct rpc_context *rpc, int status, void *command_data,
                 return;
         }
 
-        /* Parse Access and check that we have the access that we need */
+        if ((i = nfs4_find_op(nfs, data, res, OP_OPEN, "OPEN")) < 0) {
+                return;
+        }
+        oresok = &res->resarray.resarray_val[i].nfs_resop4_u.opopen.OPEN4res_u.resok4;
+
+        /*
+         * Parse Access and check that we have the access that we need,
+         * unless this OPEN created the file: like open(2), whoever creates
+         * a file may open it for writing even if its new mode does not
+         * allow writing. The directory changed only if it was created.
+         */
         if ((i = nfs4_find_op(nfs, data, res, OP_ACCESS, "ACCESS")) < 0) {
                 return;
         }
         aresok = &res->resarray.resarray_val[i].nfs_resop4_u.opaccess.ACCESS4res_u.resok4;
-        if (aresok->supported != aresok->access) {
+        if (aresok->supported != aresok->access &&
+            !((data->filler.flags & O_CREAT) &&
+              oresok->cinfo.before != oresok->cinfo.after)) {
+                nfs->nfsstat = NFS4ERR_ACCESS;
                 nfs_set_error(nfs, "Insufficient ACCESS. Wanted %08x but "
-                              "got %08x.", (int)aresok->access, (int)aresok->supported);
-                data->cb(-EINVAL, nfs, nfs_get_error(nfs), data->private_data);
+                              "got %08x.", (int)aresok->supported,
+                              (int)aresok->access);
+                data->cb(-EACCES, nfs, nfs_get_error(nfs), data->private_data);
                 free_nfs4_cb_data(data);
                 return;
         }
@@ -3499,14 +3546,8 @@ nfs4_open_cb(struct rpc_context *rpc, int status, void *command_data,
                 fh->is_readonly = 1;
         }
 
-        /* Parse Open */
-        if ((i = nfs4_find_op(nfs, data, res, OP_OPEN, "OPEN")) < 0) {
-                return;
-        }
-        oresok = &res->resarray.resarray_val[i].nfs_resop4_u.opopen.OPEN4res_u.resok4;
         fh->stateid.seqid = oresok->stateid.seqid;
         memcpy(fh->stateid.other, oresok->stateid.other, 12);
-
 
         if (oresok->rflags & OPEN4_RESULT_CONFIRM) {
                 COMPOUND4args args;
@@ -3581,10 +3622,8 @@ nfs4_populate_open(struct nfs4_cb_data *data, nfs_argop4 *op)
                 access_mask |= ACCESS4_READ;
         }
 
-        /* Access */
-        i = nfs4_op_access(nfs, &op[0], access_mask);
-
         /* Open */
+        i = 0;
         op[i].argop = OP_OPEN;
         oargs = &op[i++].nfs_argop4_u.opopen;
         memset(oargs, 0, sizeof(*oargs));
@@ -3639,6 +3678,12 @@ nfs4_populate_open(struct nfs4_cb_data *data, nfs_argop4 *op)
 
         /* GetFH */
         i += nfs4_op_getfh(nfs, &op[i]);
+
+        /*
+         * Access, after OPEN so that it is the file's access that is
+         * checked and not that of the directory it is in.
+         */
+        i += nfs4_op_access(nfs, &op[i], access_mask);
 
         return i;
 }
@@ -3760,6 +3805,7 @@ nfs4_open_readlink(struct rpc_context *rpc, COMPOUND4res *res,
                 }
 
                 if (data->filler.flags & O_NOFOLLOW) {
+                        nfs->nfsstat = ores->status;
                         nfs_set_error(nfs, "Symlink encountered during "
                                       "open(O_NOFOLLOW)");
                         data->cb(-ELOOP, nfs, nfs_get_error(nfs),
@@ -6255,6 +6301,8 @@ nfs4_lseek_async(struct nfs_context *nfs, struct nfsfh *fh, int64_t offset,
         struct nfs4_cb_data *data;
         int i;
 
+        nfs->nfsstat = 0;
+
 	if (whence == SEEK_SET) {
 		if (offset < 0) {
                         nfs_set_error(nfs, "Negative offset for lseek("
@@ -7094,6 +7142,193 @@ nfs4_fchmod_async(struct nfs_context *nfs, struct nfsfh *fh, int mode,
         return 0;
 }
 
+#ifdef HAVE_NFS4_2
+#ifndef FATTR4_SEC_LABEL
+#define FATTR4_SEC_LABEL 80
+#endif
+
+/*
+ * SETATTR of sec_label (RFC 7862, Section 12.2.2):
+ *
+ *      struct labelformat_spec4 {
+ *              policy4 lfs_lfs;
+ *              policy4 lfs_pi;
+ *      };
+ *      struct sec_label4 {
+ *              labelformat_spec4 slai_lfs;
+ *              opaque slai_data<>;
+ *      };
+ *
+ * Label format specifier 0 and policy identifier 0: the label is the
+ * LSM's own context string, as Linux uses.
+ */
+int
+nfs4_xfset_sec_label_async(struct nfs_context *nfs, struct nfsfh *fh,
+                           const char *label, nfs_cb cb, void *private_data)
+{
+        static uint32_t mask[3] = {0, 0, 1 << (FATTR4_SEC_LABEL - 64)};
+        COMPOUND4args args;
+        nfs_argop4 op[2 + 1];
+        SETATTR4args *saargs;
+        struct nfs4_cb_data *data;
+        uint32_t len, pad, u;
+        char *buf;
+        int i;
+
+        len = (uint32_t)strlen(label);
+        pad = (4 - (len & 3)) & 3;
+        data = calloc(1, sizeof(*data));
+        buf = calloc(1, 12 + len + pad);
+        if (data == NULL || buf == NULL) {
+                free(data);
+                free(buf);
+                nfs_set_error(nfs, "Out of memory.");
+                return -1;
+        }
+        data->nfs          = nfs;
+        data->cb           = cb;
+        data->private_data = private_data;
+        data->filler.blob3.val = buf;
+        data->filler.blob3.free = free;
+
+        u = 0;
+        memcpy(buf, &u, 4);             /* lfs_lfs */
+        memcpy(buf + 4, &u, 4);         /* lfs_pi */
+        u = htonl(len);
+        memcpy(buf + 8, &u, 4);
+        memcpy(buf + 12, label, len);
+
+        memset(op, 0, sizeof(op));
+        i = nfs4_start_compound(nfs, op);
+        i += nfs4_op_putfh(nfs, &op[i], fh);
+        op[i].argop = OP_SETATTR;
+        saargs = &op[i].nfs_argop4_u.opsetattr;
+        saargs->stateid.seqid = fh->stateid.seqid;
+        memcpy(saargs->stateid.other, fh->stateid.other, 12);
+        saargs->obj_attributes.attrmask.bitmap4_len = 3;
+        saargs->obj_attributes.attrmask.bitmap4_val = mask;
+        saargs->obj_attributes.attr_vals.attrlist4_len = 12 + len + pad;
+        saargs->obj_attributes.attr_vals.attrlist4_val = buf;
+        i++;
+
+        memset(&args, 0, sizeof(args));
+        args.argarray.argarray_len = i;
+        args.argarray.argarray_val = op;
+
+        if (rpc_nfs4_compound_task(nfs->rpc, nfs4_fsync_cb, &args,
+                                   data) == NULL) {
+                free_nfs4_cb_data(data);
+                return -1;
+        }
+
+        return 0;
+}
+
+static void
+nfs4_xfget_sec_label_cb(struct rpc_context *rpc, int status,
+                        void *command_data, void *private_data)
+{
+        struct nfs4_cb_data *data = private_data;
+        struct nfs_context *nfs = data->nfs;
+        COMPOUND4res *res = command_data;
+        struct fattr4 *attrs;
+        const char *buf;
+        char *label;
+        uint32_t len, u;
+        int i;
+
+        assert(rpc->magic == RPC_CONTEXT_MAGIC);
+
+        if (check_nfs4_error(nfs, status, data, res, "GETATTR")) {
+                return;
+        }
+
+        if ((i = nfs4_find_op(nfs, data, res, OP_GETATTR, "GETATTR")) < 0) {
+                return;
+        }
+        attrs = &res->resarray.resarray_val[i].nfs_resop4_u.opgetattr.GETATTR4res_u.resok4.obj_attributes;
+
+        /* A server leaves out the attributes it does not support */
+        if (attrs->attrmask.bitmap4_len < 3 ||
+            !(attrs->attrmask.bitmap4_val[2] &
+              (1 << (FATTR4_SEC_LABEL - 64)))) {
+                nfs_set_error(nfs, "The server has no security label for "
+                              "the file");
+                data->cb(-ENOTSUP, nfs, nfs_get_error(nfs),
+                         data->private_data);
+                free_nfs4_cb_data(data);
+                return;
+        }
+
+        /* The only attribute we asked for: lfs_lfs, lfs_pi, slai_data<> */
+        buf = attrs->attr_vals.attrlist4_val;
+        len = attrs->attr_vals.attrlist4_len;
+        u = 0;
+        if (len >= 12) {
+                memcpy(&u, buf + 8, 4);
+                u = ntohl(u);
+        }
+        if (len < 12 || u > len - 12) {
+                nfs_set_error(nfs, "Invalid sec_label attribute");
+                data->cb(-EINVAL, nfs, nfs_get_error(nfs),
+                         data->private_data);
+                free_nfs4_cb_data(data);
+                return;
+        }
+
+        label = malloc((size_t)u + 1);
+        if (label == NULL) {
+                nfs_set_error(nfs, "Out of memory.");
+                data->cb(-ENOMEM, nfs, nfs_get_error(nfs),
+                         data->private_data);
+                free_nfs4_cb_data(data);
+                return;
+        }
+        memcpy(label, buf + 12, u);
+        label[u] = '\0';
+
+        data->cb(0, nfs, label, data->private_data);
+        free(label);
+        free_nfs4_cb_data(data);
+}
+
+int
+nfs4_xfget_sec_label_async(struct nfs_context *nfs, struct nfsfh *fh,
+                           nfs_cb cb, void *private_data)
+{
+        static uint32_t mask[3] = {0, 0, 1 << (FATTR4_SEC_LABEL - 64)};
+        COMPOUND4args args;
+        nfs_argop4 op[2 + 1];
+        struct nfs4_cb_data *data;
+        int i;
+
+        data = calloc(1, sizeof(*data));
+        if (data == NULL) {
+                nfs_set_error(nfs, "Out of memory.");
+                return -1;
+        }
+        data->nfs          = nfs;
+        data->cb           = cb;
+        data->private_data = private_data;
+
+        i = nfs4_start_compound(nfs, op);
+        i += nfs4_op_putfh(nfs, &op[i], fh);
+        i += nfs4_op_getattr(nfs, &op[i], mask, 3);
+
+        memset(&args, 0, sizeof(args));
+        args.argarray.argarray_len = i;
+        args.argarray.argarray_val = op;
+
+        if (rpc_nfs4_compound_task(nfs->rpc, nfs4_xfget_sec_label_cb, &args,
+                                   data) == NULL) {
+                free_nfs4_cb_data(data);
+                return -1;
+        }
+
+        return 0;
+}
+#endif /* HAVE_NFS4_2 */
+
 #define CHOWN_BLOB_SIZE 64
 static int
 nfs4_create_chown_buffer(struct nfs_context *nfs, struct nfs4_cb_data *data,
@@ -7292,6 +7527,7 @@ nfs4_access_cb(struct rpc_context *rpc, int status, void *command_data,
         }
 
         if (aresok->supported != aresok->access) {
+                nfs->nfsstat = NFS4ERR_ACCESS;
                 data->cb(-EACCES, nfs, NULL, data->private_data);
                 free_nfs4_cb_data(data);
                 return;

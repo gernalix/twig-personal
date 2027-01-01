@@ -351,6 +351,123 @@ struct rpc_context *rpc_init_udp_context(void)
 	return rpc;
 }
 
+int rpc_set_gss3_label(struct rpc_context *rpc, const char *label)
+{
+#ifdef HAVE_LIBKRB5
+        free(rpc->gss3_label);
+        rpc->gss3_label = NULL;
+        rpc->gss3_label_len = 0;
+
+        if (label == NULL || *label == '\0') {
+                return 0;
+        }
+        rpc->gss3_label = strdup(label);
+	if (rpc->gss3_label == NULL) {
+		rpc_set_error(rpc,
+			      "Out of memory: Failed to allocate the label");
+		return -1;
+	}
+        rpc->gss3_label_len = strlen(label);
+        return 0;
+#else
+        rpc_set_error(rpc, "RPCSEC_GSSv3 labels need libnfs built with "
+                      "krb5 support");
+        return -1;
+#endif
+}
+
+#ifdef HAVE_LIBKRB5
+static void rpc_gss3_free_privileges(struct rpc_context *rpc)
+{
+        int i;
+
+        for (i = 0; i < rpc->gss3_nprivs; i++) {
+                free(rpc->gss3_privs[i].name);
+                free(rpc->gss3_privs[i].data);
+        }
+        free(rpc->gss3_privs);
+        rpc->gss3_privs = NULL;
+        rpc->gss3_nprivs = 0;
+}
+#endif /* HAVE_LIBKRB5 */
+
+int rpc_gss3_add_privilege(struct rpc_context *rpc, const char *name,
+                           const void *data, size_t len)
+{
+#ifdef HAVE_LIBKRB5
+        struct rpc_gss3_priv *privs, *priv;
+
+        if (name == NULL) {
+                rpc_gss3_free_privileges(rpc);
+                return 0;
+        }
+        if (len > UINT32_MAX) {
+                rpc_set_error(rpc, "RPCSEC_GSSv3 privilege data too large");
+                return -1;
+        }
+        privs = realloc(rpc->gss3_privs,
+                        (rpc->gss3_nprivs + 1) * sizeof(*privs));
+        if (privs == NULL) {
+                rpc_set_error(rpc, "Out of memory: Failed to allocate the "
+                              "privilege");
+                return -1;
+        }
+        rpc->gss3_privs = privs;
+        priv = &privs[rpc->gss3_nprivs];
+        priv->name = strdup(name);
+        priv->data = malloc(len ? len : 1);
+        if (priv->name == NULL || priv->data == NULL) {
+                free(priv->name);
+                free(priv->data);
+                rpc_set_error(rpc, "Out of memory: Failed to allocate the "
+                              "privilege");
+                return -1;
+        }
+        if (len) {
+                memcpy(priv->data, data, len);
+        }
+        priv->len = (uint32_t)len;
+        rpc->gss3_nprivs++;
+        return 0;
+#else
+        rpc_set_error(rpc, "RPCSEC_GSSv3 needs libnfs built with krb5 "
+                      "support");
+        return -1;
+#endif
+}
+
+int rpc_get_gss3_privileges_bound(struct rpc_context *rpc)
+{
+#ifdef HAVE_LIBKRB5
+        return rpc->gss3_nprivs_bound;
+#else
+        return 0;
+#endif
+}
+
+int rpc_set_gss3_host(struct rpc_context *rpc, const char *principal)
+{
+#ifdef HAVE_LIBKRB5
+        free(rpc->gss3_host);
+        rpc->gss3_host = NULL;
+
+        if (principal == NULL || *principal == '\0') {
+                return 0;
+        }
+        rpc->gss3_host = strdup(principal);
+	if (rpc->gss3_host == NULL) {
+		rpc_set_error(rpc,
+			      "Out of memory: Failed to allocate the principal");
+		return -1;
+	}
+        return 0;
+#else
+        rpc_set_error(rpc, "RPCSEC_GSSv3 needs libnfs built with krb5 "
+                      "support");
+        return -1;
+#endif
+}
+
 int rpc_set_username(struct rpc_context *rpc, const char *username)
 {
 #ifdef HAVE_LIBKRB5
@@ -549,7 +666,7 @@ static void rpc_purge_all_pdus(struct rpc_context *rpc, int status, const char *
 #ifdef HAVE_MULTITHREADING
         /*
          * Drop the lock before running the callbacks. They end up in
-         * nfs_set_error(), which takes rpc_mutex itself, and relocking an
+         * rpc_set_error(), which takes rpc_mutex itself, and relocking an
          * error-checking mutex aborts the process. The queue was emptied
          * above, so the snapshot is private to this thread and needs no
          * lock. This mirrors what the waitpdu loop below already does.
@@ -742,6 +859,13 @@ void rpc_destroy_context(struct rpc_context *rpc)
         }
         free(discard_const(rpc->username));
         free(rpc->context);
+        free(rpc->gss3_label);
+        free(rpc->gss3_host);
+        rpc_gss3_free_privileges(rpc);
+        if (rpc->gss3_inner_auth) {
+                krb5_free_auth_data(rpc->gss3_inner_auth);
+        }
+        free(rpc->gss3_inner_handle);
 #endif /* HAVE_LIBKRB5 */
 	free(rpc->server);
 	free(rpc);

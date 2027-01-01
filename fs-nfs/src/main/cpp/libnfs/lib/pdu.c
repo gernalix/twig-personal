@@ -544,6 +544,7 @@ struct rpc_pdu *rpc_allocate_pdu2_auth(struct rpc_context *rpc, int program, int
                 int level = RPC_GSS_SVC_NONE;
 
                 pdu->gss_seqno = rpc->gss_seqno;
+                pdu->gss_version = rpc->gss_version;
 
                 zdrmem_create(&tmpzdr, pdu->creds, 64, ZDR_ENCODE);
                 switch (rpc->sec) {
@@ -1071,6 +1072,53 @@ int rpc_read_reply_ok(struct rpc_context *rpc, struct rpc_pdu *pdu)
         return 1;
 }
 
+static const char *rpc_auth_stat_to_str(uint32_t stat)
+{
+        switch (stat) {
+        case AUTH_BADCRED: return "AUTH_BADCRED";
+        case AUTH_REJECTEDCRED: return "AUTH_REJECTEDCRED";
+        case AUTH_BADVERF: return "AUTH_BADVERF";
+        case AUTH_REJECTEDVERF: return "AUTH_REJECTEDVERF";
+        case AUTH_TOOWEAK: return "AUTH_TOOWEAK";
+        case AUTH_INVALIDRESP: return "AUTH_INVALIDRESP";
+        case AUTH_FAILED: return "AUTH_FAILED";
+        case 13: return "RPCSEC_GSS_CREDPROBLEM";
+        case 14: return "RPCSEC_GSS_CTXPROBLEM";
+        /* RFC 7861 */
+        case 15: return "RPCSEC_GSS_INNER_CREDPROBLEM";
+        case 16: return "RPCSEC_GSS_LABEL_PROBLEM";
+        case 17: return "RPCSEC_GSS_PRIVILEGE_PROBLEM";
+        case 18: return "RPCSEC_GSS_UNKNOWN_MESSAGE";
+        default: return "unknown auth_stat";
+        }
+}
+
+#ifdef HAVE_LIBKRB5
+/*
+ * Copy the header of the call in @pdu, from the xid through the
+ * credential, to @hdr, with the message type set to @mtype, and point
+ * @buf at it. RPCSEC_GSSv3 MICs cover it: with REPLY it is what the
+ * verifier of the reply covers (RFC 7861 2.3), as a child handle shares
+ * its parent's GSS context and a MIC over the seq_num alone would not
+ * tell their replies apart.
+ */
+int rpc_gss3_header(struct rpc_pdu *pdu, uint32_t *hdr,
+                    gss_buffer_desc *buf, uint32_t mtype)
+{
+        uint32_t len = 8 * 4 +
+                ((pdu->msg.body.cbody.cred.oa_length + 3) & ~3U);
+
+        if (len > RPC_GSS3_MAX_HDR) {
+                return -1;
+        }
+        memcpy(hdr, &pdu->outdata.data[4], len);
+        hdr[1] = htonl(mtype);
+        buf->value = hdr;
+        buf->length = len;
+        return 0;
+}
+#endif /* HAVE_LIBKRB5 */
+
 static int rpc_process_reply(struct rpc_context *rpc, ZDR *zdr)
 {
 	struct rpc_msg msg;
@@ -1112,6 +1160,13 @@ static int rpc_process_reply(struct rpc_context *rpc, ZDR *zdr)
 		return 0;
 	}
 	if (msg.body.rbody.stat != MSG_ACCEPTED) {
+		if (msg.body.rbody.reply.rreply.stat == AUTH_ERROR) {
+			rpc_set_error(rpc, "RPC call rejected by the server: %s",
+				      rpc_auth_stat_to_str(msg.body.rbody.reply.rreply.reject_data.stat));
+			pdu->cb(rpc, RPC_STATUS_ERROR, rpc_get_error(rpc),
+				pdu->private_data);
+			return 0;
+		}
 		pdu->cb(rpc, RPC_STATUS_ERROR, "RPC Packet not accepted by the server", pdu->private_data);
 		return 0;
 	}
@@ -1197,6 +1252,7 @@ static int rpc_process_reply(struct rpc_context *rpc, ZDR *zdr)
                         uint32_t maj, min;
                         gss_buffer_desc message_buffer, token_buffer;
                         uint32_t seqno;
+                        uint32_t gss3_hdr[RPC_GSS3_MAX_HDR / 4];
 
                         /* This is the the gss token from the NULL reply
                          * that finished authentication.
@@ -1244,10 +1300,22 @@ static int rpc_process_reply(struct rpc_context *rpc, ZDR *zdr)
                                 }
                         }
 
-                        if (pdu->gss_seqno > 0) {
+                        if (pdu->gss_seqno > 0 &&
+                            pdu->gss_version == RPCSEC_GSS_VERS_3) {
+                                if (rpc_gss3_header(pdu, gss3_hdr,
+                                                    &message_buffer,
+                                                    REPLY) < 0) {
+                                        status = RPC_STATUS_ERROR;
+                                        data = "Failed to rebuild the RPC "
+                                               "header for the verifier";
+                                        break;
+                                }
+                        } else if (pdu->gss_seqno > 0) {
                                 seqno = htonl(pdu->gss_seqno);
                                 message_buffer.value = (char *)&seqno;
                                 message_buffer.length = 4;
+                        }
+                        if (pdu->gss_seqno > 0) {
 
                                 token_buffer.value = msg.body.rbody.reply.areply.verf.oa_base;
                                 token_buffer.length = msg.body.rbody.reply.areply.verf.oa_length;

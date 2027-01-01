@@ -538,6 +538,11 @@ rpc_outqueue_sent(struct rpc_context *rpc, struct rpc_pdu *pdu)
         rpc_enqueue(&rpc->waitpdu[hash], pdu);
         rpc->waitpdu_len++;
 
+        /* A resent request still has the stats of the reply it got. */
+        pdu->pdu_stats.direction = CALL;
+        pdu->pdu_stats.size = pdu->req_size - 4;
+        pdu->pdu_stats.status = 0;
+        pdu->pdu_stats.response_time = 0;
         pdu->pdu_stats.send_timestamp = rpc_current_time_us();
         if (rpc->stats_cb) {
                 rpc->stats_cb(rpc, &pdu->pdu_stats, rpc->stats_private_data);
@@ -1542,6 +1547,7 @@ rpc_timeout_scan(struct rpc_context *rpc)
 {
 	struct rpc_pdu *pdu;
 	struct rpc_pdu *next_pdu;
+	struct rpc_queue timedout;
 	uint64_t t = rpc_current_time();
 	unsigned int i;
 	/* Milliseconds since last successful RPC response on this transport */
@@ -1557,6 +1563,7 @@ rpc_timeout_scan(struct rpc_context *rpc)
                 return 0;
         }
         rpc->last_timeout_scan = t;
+        rpc_reset_queue(&timedout);
 
 #ifdef HAVE_MULTITHREADING
         if (rpc->multithreading_enabled) {
@@ -1613,12 +1620,7 @@ rpc_timeout_scan(struct rpc_context *rpc)
                                 assert(rpc->stats.outqueue_len > 0);
                                 rpc->stats.outqueue_len--;
                         }
-			rpc_set_error_locked(rpc, "command timed out");
-                        if (pdu->cb) {
-                                pdu->cb(rpc, RPC_STATUS_TIMEOUT,
-                                        NULL, pdu->private_data);
-                        }
-			rpc_free_pdu(rpc, pdu);
+			rpc_enqueue(&timedout, pdu);
 		}
 	}
 
@@ -1694,14 +1696,7 @@ rpc_timeout_scan(struct rpc_context *rpc)
 				/* queue it back to outqueue for retransmit */
 				rpc_return_to_outqueue(rpc, pdu);
 			} else {
-				// qqq move to a temporary queue and process after
-				// we drop the mutex
-				rpc_set_error_locked(rpc, "command timed out");
-                                if (pdu->cb) {
-                                        pdu->cb(rpc, RPC_STATUS_TIMEOUT,
-                                                NULL, pdu->private_data);
-                                }
-				rpc_free_pdu(rpc, pdu);
+				rpc_enqueue(&timedout, pdu);
 			}
 		}
 	}
@@ -1710,6 +1705,17 @@ rpc_timeout_scan(struct rpc_context *rpc)
                 nfs_mt_mutex_unlock(&rpc->rpc_mutex);
         }
 #endif /* HAVE_MULTITHREADING */
+
+	/* Without rpc_mutex, as the callbacks can set errors and queue requests */
+	while ((pdu = timedout.head) != NULL) {
+		timedout.head = pdu->next;
+		pdu->next = NULL;
+		rpc_set_error(rpc, "command timed out");
+		if (pdu->cb) {
+			pdu->cb(rpc, RPC_STATUS_TIMEOUT, NULL, pdu->private_data);
+		}
+		rpc_free_pdu(rpc, pdu);
+	}
 
 	if (need_reconnect) {
 		RPC_LOG(rpc, 2, "rpc_timeout_scan: Recovery action needed for fd %d",
@@ -1847,7 +1853,7 @@ void rpc_nfs40_start_renew(struct rpc_context *rpc, uint64_t clientid,
 	nfs40_stop_renew_locked(rpc);
 	rpc->nfs40_clientid = clientid;
 	rpc->nfs40_renew_interval = (uint64_t)lease_seconds * 500;
-	rpc->nfs40_renew_due = rpc_current_time() + rpc->nfs40_renew_interval;
+	rpc->nfs40_renew_due = rpc->nfs40_lease_start + rpc->nfs40_renew_interval;
 	rpc->nfs40_renew_enabled = 1;
 	nfs40_renew_unlock(rpc);
 }
@@ -1892,7 +1898,7 @@ nfs40_renew_cb(struct rpc_context *rpc, int status, void *command_data,
 	now = rpc_current_time();
 	if (res && (res->status == NFS4_OK ||
 	            res->status == NFS4ERR_CB_PATH_DOWN)) {
-		rpc->nfs40_renew_due = now + rpc->nfs40_renew_interval;
+		rpc->nfs40_renew_due = rpc->nfs40_lease_start + rpc->nfs40_renew_interval;
 		rpc->nfs40_renew_backoff = 0;
 		nfs40_renew_unlock(rpc);
 		RPC_LOG(rpc, 2, "NFSv4.0 lease renewed");
@@ -1957,6 +1963,7 @@ rpc_nfs40_maybe_renew(struct rpc_context *rpc)
 	epoch = ++rpc->nfs40_renew_epoch;
 	rpc->nfs40_renew_due = now + rpc->nfs40_renew_interval / 2;
 	rpc->nfs40_renew_pending = 1;
+	rpc->nfs40_lease_start = now;
 	nfs40_renew_unlock(rpc);
 	if (stalled) {
 		RPC_LOG(rpc, 1, "NFSv4.0 RENEW got no reply, sending another");
@@ -1995,7 +2002,7 @@ rpc_nfs40_check_state(struct rpc_context *rpc)
 		return 0;
 	rpc_nfs40_stop_renew(rpc);
 	snprintf(error, sizeof(error),
-	         "NFSv4.0 client state lost: %s (%u); recreate the context",
+	         "NFSv4.0 client state lost: %s (%u); recreate or remount the context",
 	         nfsstat4_to_str(rpc->nfs40_state_error), rpc->nfs40_state_error);
 	/* Wake pending synchronous/background callers too. Cleanup callbacks may
 	 * change diagnostics, so publish the terminal reason after draining work.
@@ -2651,6 +2658,9 @@ rpc_connect_async(struct rpc_context *rpc, const char *server, int port,
 		rpc->connect_cb = NULL;
 		return -1;
 	}
+
+	/* A mount asks for a client ID again. A reconnect keeps the lost one. */
+	rpc->nfs40_state_error = 0;
 
 	return 0;
 }

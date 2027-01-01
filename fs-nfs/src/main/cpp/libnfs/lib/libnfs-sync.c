@@ -129,34 +129,19 @@ nfs_init_cb_data(struct nfs_context **nfs, struct sync_cb_data *cb_data)
 {
 	cb_data->is_finished = 0;
 #ifdef HAVE_MULTITHREADING
-        if (nfs && (*nfs)->rpc->multithreading_enabled && (*nfs)->master_ctx == NULL) {
-                struct nfs_thread_context *ntc;
-
-                for(ntc = (*nfs)->nfsi->thread_ctx; ntc; ntc = ntc->next) {
-                        if (nfs_mt_get_tid() == ntc->tid) {
-                                break;
-                        }
+        if (nfs && *nfs && (*nfs)->rpc->multithreading_enabled &&
+            (*nfs)->master_ctx == NULL) {
+                struct nfs_context *tnfs = nfs_get_thread_context(*nfs);
+                if (tnfs == NULL) {
+                        return -1;
                 }
-                if (ntc) {
-                        *nfs = &ntc->nfs;
-                } else {
-                        ntc = calloc(1, sizeof(struct nfs_thread_context));
-                        if (ntc == NULL) {
-                                return -1;
-                        }
-                        nfs_mt_mutex_lock(&(*nfs)->rpc->rpc_mutex);
-                        ntc->next = (*nfs)->nfsi->thread_ctx;
-                        ntc->tid = nfs_mt_get_tid();
-                        (*nfs)->nfsi->thread_ctx = ntc;
-                        nfs_mt_mutex_unlock(&(*nfs)->rpc->rpc_mutex);
-                        memcpy(&ntc->nfs, *nfs, sizeof(struct nfs_context));
-                        ntc->nfs.error_string = NULL;
-                        ntc->nfs.master_ctx = *nfs;
-
-                        *nfs = &ntc->nfs;
-                }
+                *nfs = tnfs;
         }
-
+#endif /* HAVE_MULTITHREADING */
+        if (nfs) {
+                (*nfs)->nfsstat = 0;
+        }
+#ifdef HAVE_MULTITHREADING
         /*
          * Create a semaphore and initialize it to zero. So that we
          * can wait for it and immetiately block until the service thread
@@ -2051,6 +2036,92 @@ nfs_fchmod(struct nfs_context *nfs, struct nfsfh *nfsfh, int mode)
 
 	if (nfs_fchmod_async(nfs, nfsfh, mode, fchmod_cb, &cb_data) != 0) {
 		nfs_set_error(nfs, "nfs_fchmod_async failed. %s",
+                              nfs_get_error(nfs));
+                nfs_destroy_cb_sem(&cb_data);
+		return -1;
+	}
+
+	wait_for_nfs_reply(nfs, &cb_data);
+        nfs_destroy_cb_sem(&cb_data);
+
+	return cb_data.status;
+}
+
+static void
+fset_sec_label_cb(int status, struct nfs_context *nfs, void *data, void *private_data)
+{
+	struct sync_cb_data *cb_data = private_data;
+
+	if (status < 0) {
+		nfs_set_error(nfs, "nfs4_fset_sec_label call failed with \"%s\"",
+                              nfs_get_error(nfs));
+                goto finished;
+	}
+
+ finished:
+        cb_data_is_finished(cb_data, status);
+}
+
+int
+nfs4_fset_sec_label(struct nfs_context *nfs, struct nfsfh *nfsfh,
+                    const char *label)
+{
+	struct sync_cb_data cb_data;
+
+        if (nfs_init_cb_data(&nfs, &cb_data)) {
+                return -1;
+        }
+
+	if (nfs4_fset_sec_label_async(nfs, nfsfh, label, fset_sec_label_cb,
+                                      &cb_data) != 0) {
+		nfs_set_error(nfs, "nfs4_fset_sec_label_async failed. %s",
+                              nfs_get_error(nfs));
+                nfs_destroy_cb_sem(&cb_data);
+		return -1;
+	}
+
+	wait_for_nfs_reply(nfs, &cb_data);
+        nfs_destroy_cb_sem(&cb_data);
+
+	return cb_data.status;
+}
+
+static void
+fget_sec_label_cb(int status, struct nfs_context *nfs, void *data, void *private_data)
+{
+	struct sync_cb_data *cb_data = private_data;
+	char **label = cb_data->return_data;
+
+	if (status < 0) {
+		nfs_set_error(nfs, "nfs4_fget_sec_label call failed with \"%s\"",
+                              nfs_get_error(nfs));
+                goto finished;
+	}
+
+	*label = strdup(data);
+	if (*label == NULL) {
+		nfs_set_error(nfs, "Out of memory");
+		status = -ENOMEM;
+	}
+
+ finished:
+        cb_data_is_finished(cb_data, status);
+}
+
+int
+nfs4_fget_sec_label(struct nfs_context *nfs, struct nfsfh *nfsfh, char **label)
+{
+	struct sync_cb_data cb_data;
+
+	*label = NULL;
+	cb_data.return_data = label;
+        if (nfs_init_cb_data(&nfs, &cb_data)) {
+                return -1;
+        }
+
+	if (nfs4_fget_sec_label_async(nfs, nfsfh, fget_sec_label_cb,
+                                      &cb_data) != 0) {
+		nfs_set_error(nfs, "nfs4_fget_sec_label_async failed. %s",
                               nfs_get_error(nfs));
                 nfs_destroy_cb_sem(&cb_data);
 		return -1;
