@@ -192,7 +192,19 @@
         "com.google.errorprone:error_prone_annotations": "2.54.0",
         "com.google.guava:guava": "33.8.0-jre",
         "com.squareup.okio:okio": "3.19.0",
-        "com.squareup.okio:okio-jvm": "3.19.0"
+        "com.squareup.okio:okio-jvm": "3.19.0",
+        "org.robolectric:annotations": "4.19",
+        "org.robolectric:junit": "4.19",
+        "org.robolectric:nativeruntime": "4.19",
+        "org.robolectric:pluginapi": "4.19",
+        "org.robolectric:plugins-maven-dependency-resolver": "4.19",
+        "org.robolectric:resources": "4.19",
+        "org.robolectric:robolectric": "4.19",
+        "org.robolectric:sandbox": "4.19",
+        "org.robolectric:shadowapi": "4.19",
+        "org.robolectric:shadows-framework": "4.19",
+        "org.robolectric:utils": "4.19",
+        "org.robolectric:utils-reflector": "4.19"
       }
     },
     {
@@ -253,6 +265,18 @@
         "org.jetbrains.kotlinx:kotlinx-serialization-core": "1.13.0",
         "org.jetbrains.kotlinx:kotlinx-serialization-core-jvm": "1.13.0",
         "org.jetbrains:annotations": "26.1.0",
+        "org.robolectric:annotations": "4.19",
+        "org.robolectric:junit": "4.19",
+        "org.robolectric:nativeruntime": "4.19",
+        "org.robolectric:pluginapi": "4.19",
+        "org.robolectric:plugins-maven-dependency-resolver": "4.19",
+        "org.robolectric:resources": "4.19",
+        "org.robolectric:robolectric": "4.19",
+        "org.robolectric:sandbox": "4.19",
+        "org.robolectric:shadowapi": "4.19",
+        "org.robolectric:shadows-framework": "4.19",
+        "org.robolectric:utils": "4.19",
+        "org.robolectric:utils-reflector": "4.19",
         "org.slf4j:slf4j-api": "2.0.20",
         "org.tukaani:xz": "1.13"
       }
@@ -282,6 +306,18 @@
         "com.squareup.okio:okio": "3.19.0",
         "com.squareup.okio:okio-jvm": "3.19.0",
         "eu.agno3.jcifs:jcifs-ng": "2.1.11",
+        "org.robolectric:annotations": "4.19",
+        "org.robolectric:junit": "4.19",
+        "org.robolectric:nativeruntime": "4.19",
+        "org.robolectric:pluginapi": "4.19",
+        "org.robolectric:plugins-maven-dependency-resolver": "4.19",
+        "org.robolectric:resources": "4.19",
+        "org.robolectric:robolectric": "4.19",
+        "org.robolectric:sandbox": "4.19",
+        "org.robolectric:shadowapi": "4.19",
+        "org.robolectric:shadows-framework": "4.19",
+        "org.robolectric:utils": "4.19",
+        "org.robolectric:utils-reflector": "4.19",
         "org.tukaani:xz": "1.13"
       }
     },
